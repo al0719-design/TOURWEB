@@ -1,0 +1,40 @@
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import './styles.css'
+import Entry from './pages/Entry'
+import CreateTrip from './pages/CreateTrip'
+import JoinTrip from './pages/JoinTrip'
+import Waiting from './pages/Waiting'
+import Setup from './pages/Setup'
+import Home from './pages/Home'
+import ComingSoon from './pages/ComingSoon'
+
+// 尚未完成的頁面先用「建置中」頁面佔位，路徑與規格文件一致
+const pending: [string, string][] = [
+  ['flights', '機票與飯店'], ['itinerary', '行程表'], ['itinerary/:itemId', '單一行程'],
+  ['map', '地圖'], ['expenses', '記帳'], ['expenses/new', '新增一筆'],
+  ['translate', '翻譯'], ['menu', '菜單翻譯'], ['menu/:scanId', '菜單翻譯結果'], ['voice', '語音翻譯'],
+  ['docs', '票券與文件'], ['phrases', '常用語句'], ['notes', '備忘錄'],
+  ['notes/:sectionId', '備忘區塊'], ['notes/diary/:date', '日記'],
+  ['guides', '旅遊資料'], ['guides/:itemId', '旅遊資料'], ['ai', 'AI'],
+  ['settings', '設定'], ['settings/inbox', '訊息'],
+]
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Entry />} />
+        <Route path="/create" element={<CreateTrip />} />
+        <Route path="/join" element={<JoinTrip />} />
+        <Route path="/join/waiting" element={<Waiting />} />
+        <Route path="/trip/:tripId" element={<Home />} />
+        <Route path="/trip/:tripId/setup" element={<Setup />} />
+        {pending.map(([p, title]) => (
+          <Route key={p} path={`/trip/:tripId/${p}`} element={<ComingSoon title={title} />} />
+        ))}
+      </Routes>
+    </BrowserRouter>
+  </React.StrictMode>,
+)
