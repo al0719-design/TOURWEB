@@ -148,3 +148,21 @@ fieldset.plain { border: none; padding: 0; margin: 0; }
 .row3 .btn { font-size: .85rem; padding: 10px 4px; }
 .card.unread { border-left: 4px solid var(--main); }
 .end-trip { color: #fff; background: var(--warn); border-color: var(--warn); margin-top: 8px; }
+.summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.summary div { display: flex; flex-direction: column; gap: 2px; }
+.summary strong { font-size: 1.15rem; }
+.rate { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: .85rem; color: var(--muted); }
+.rate input { width: 90px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+.exp-row { display: flex; align-items: center; gap: 10px; width: 100%; border: none; border-top: 1px solid var(--line); background: none; color: inherit; padding: 10px 0; text-align: left; }
+.exp-icon { width: 28px; text-align: center; }
+.exp-main { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.exp-main em { font-style: normal; font-size: .75rem; color: var(--main); margin-left: 6px; }
+.exp-amt { display: flex; flex-direction: column; align-items: flex-end; font-weight: 600; }
+.exp-amt small { font-weight: 400; }
+.amount-input { width: 100%; font-size: 2rem; text-align: center; padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--text); }
+details.more { margin: 4px 0 12px; }
+details.more summary { color: var(--main); padding: 8px 0; }
+.split-head { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; }
+.split-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.split-row span { flex: 1; }
+.split-row input { width: 120px; }
