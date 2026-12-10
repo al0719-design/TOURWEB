@@ -25,6 +25,7 @@ const pending: [string, string][] = [
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
+      <div className="safe-top" />
       <Routes>
         <Route path="/" element={<Entry />} />
         <Route path="/create" element={<CreateTrip />} />
