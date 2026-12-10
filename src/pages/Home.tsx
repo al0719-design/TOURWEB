@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { ensureSession, supabase } from '../lib/supabase'
 import type { ItineraryItem, Trip, TripTask } from '../lib/types'
-import { daysBetween, fmtDay, hhmm, navUrl, todayIso } from '../lib/util'
+import { daysBetween, fmtDay, hhmm, localDayOf, navUrl, todayIso } from '../lib/util'
 import SwipeRow from '../components/SwipeRow'
 
 const PRE = 'pre' // 「出發前」頁
@@ -21,14 +21,24 @@ export default function Home() {
   const [tasks, setTasks] = useState<TripTask[]>([])
   const [unread, setUnread] = useState(0)
   const [page, setPage] = useState<string | null>(null)
+  const [openTask, setOpenTask] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState('')
 
   async function load() {
-    const [{ data: t }, { data: it }, { data: tk }, { count }] = await Promise.all([
+    try { await ensureSession() } catch (e: any) { return setLoadError(e.message ?? String(e)) }
+    const [{ data: t, error: te }, { data: it }, { data: tk }, { count }] = await Promise.all([
       supabase.from('trips').select('*').eq('id', tripId).single(),
       supabase.from('itinerary_items').select('*').eq('trip_id', tripId),
       supabase.from('trip_tasks').select('*').eq('trip_id', tripId),
       supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('read', false),
     ])
+    if (te || !t) {
+      setLoadError(te?.code === 'PGRST116'
+        ? '這支手機目前的身分不是這趟旅行的成員。iPhone 從主畫面圖示開啟時，和 Safari 是分開的身分，請在同一個地方建立或加入旅行。'
+        : te?.message ?? '找不到這趟旅行')
+      return
+    }
+    setLoadError('')
     setTrip(t as Trip)
     setItems((it ?? []) as ItineraryItem[])
     setTasks((tk ?? []) as TripTask[])
@@ -55,6 +65,12 @@ export default function Home() {
     setPage(pages.includes(today) ? today : PRE)
   }, [trip, pages, page])
 
+  if (loadError) return (
+    <div className="page">
+      <div className="card"><h2>打不開這趟旅行</h2><p>{loadError}</p>
+        <Link to="/?list=1" className="btn">回到旅行列表</Link></div>
+    </div>
+  )
   if (!trip || !page) return <div className="page"><p className="muted">載入中…</p></div>
 
   const ended = trip.status === 'ended'
@@ -68,8 +84,9 @@ export default function Home() {
       Number(a.done) - Number(b.done) ||
       (a.start_time ?? '99').localeCompare(b.start_time ?? '99') ||
       a.sort_order - b.sort_order)
-  const dayTasks = tasks.filter((t) =>
-    page === PRE ? !t.due_at || t.due_at.slice(0, 10) < trip.start_date : t.due_at?.slice(0, 10) === page)
+  const dayTasks = tasks
+    .filter((t) => (page === PRE ? !t.due_at || localDayOf(t.due_at) < trip.start_date : !!t.due_at && localDayOf(t.due_at) === page))
+    .sort((a, b) => Number(a.done) - Number(b.done) || (a.due_at ?? '').localeCompare(b.due_at ?? ''))
   const scheduled = dayItems.filter((i) => i.is_scheduled && !i.done)
 
   async function toggleItem(i: ItineraryItem) {
@@ -108,12 +125,15 @@ export default function Home() {
 
         <div className="day-list">
           {dayTasks.map((t) => (
-            <SwipeRow key={t.id} done={t.done} onToggle={() => toggleTask(t)}
-              onTap={() => t.url && window.open(t.url, '_blank')}>
-              <span className="task-icon">📋</span>
-              <span className="item-title">{t.title}</span>
-              {t.url && <span className="go">↗</span>}
-            </SwipeRow>
+            <div key={t.id}>
+              <SwipeRow done={t.done} onToggle={() => toggleTask(t)}
+                onTap={() => (t.url ? window.open(t.url, '_blank') : setOpenTask(openTask === t.id ? null : t.id))}>
+                <span className="task-icon">📋</span>
+                <span className="item-title">{t.title}</span>
+                <span className="go">{t.url ? '↗' : openTask === t.id ? '▴' : '▾'}</span>
+              </SwipeRow>
+              {openTask === t.id && t.kind === 'tax_refund' && <TaxRefundSteps />}
+            </div>
           ))}
           {dayItems.map((i) => (
             <SwipeRow key={i.id} done={i.done} onToggle={() => toggleItem(i)}
@@ -149,5 +169,18 @@ export default function Home() {
         </div>
       )}
     </div>
+  )
+}
+
+/** 退稅新制（2026/11/1 起）機場步驟 */
+function TaxRefundSteps() {
+  return (
+    <ol className="task-detail">
+      <li>到機場後先別託運，帶護照和免稅商品到出發大廳的海關 KIOSK。</li>
+      <li>掃描購物時使用的護照。綠燈：完成，可以去託運；紅燈：到海關檢查區給職員看商品。</li>
+      <li>同一張收據的免稅商品要全部帶著，少一件整張收據都無法確認。</li>
+      <li>行李一旦託運、或已通過出境審查，就無法再辦理確認。</li>
+      <li>退款由購物商店或退稅業者之後處理，方式依購買時登記的為準。</li>
+    </ol>
   )
 }

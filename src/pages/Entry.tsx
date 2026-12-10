@@ -48,6 +48,12 @@ export default function Entry() {
   return (
     <div className="page">
       <h1 className="brand">TOURWEB</h1>
+      {/iphone|ipad|ipod/i.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches && (
+        <div className="card notice">
+          <strong>iPhone 請先加入主畫面</strong>
+          <p>按 Safari 下方「分享」→「加入主畫面」，之後都從主畫面圖示開啟再建立或加入旅行。iPhone 的主畫面 App 和 Safari 是分開的，在 Safari 建的旅行不會出現在主畫面 App 裡。</p>
+        </div>
+      )}
       <label className="field">
         <span>你的名稱</span>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：詠晴" />

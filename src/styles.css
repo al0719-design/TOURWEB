@@ -86,3 +86,33 @@ button, input { font: inherit; }
 
 .quick { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
 .quick a { flex: 1; max-width: 160px; text-align: center; padding: 12px 0; border-radius: 12px; background: var(--main-soft); color: var(--main); font-weight: 600; }
+.task-detail { margin: 0; padding: 10px 16px 12px 40px; background: var(--main-soft); font-size: .9rem; line-height: 1.6; }
+/* iPhone 的日期欄位有內建最小寬度，會撐破並排版面 */
+.row2 > * { min-width: 0; }
+input[type='date'], input[type='time'], input[type='datetime-local'], select, textarea {
+  -webkit-appearance: none; appearance: none; min-width: 0; width: 100%; min-height: 48px;
+  padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit;
+}
+.card.notice { background: #fff6e0; color: #6b4e00; }
+@media (prefers-color-scheme: dark) { .card.notice { background: #3a2f12; color: #f3d98b; } }
+.card.notice p { margin: 6px 0 0; font-size: .9rem; line-height: 1.5; }
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
+.sheet { width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto; background: var(--bg); border-radius: 20px 20px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.sheet-head h2 { margin: 0; font-size: 1.15rem; }
+.ghost-inline { border: none; background: none; color: var(--main); }
+fieldset.plain { border: none; padding: 0; margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 99px; padding: 6px 12px; }
+.chip.on { background: var(--main); border-color: var(--main); color: #fff; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: .9rem; margin-bottom: 12px; }
+.btn.danger { color: var(--warn); }
+.small { font-size: .85rem; }
+.day-card { padding: 12px 14px; }
+.day-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.itin-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 8px 0; }
+.itin-row.faded { opacity: .45; }
+.itin-main { flex: 1; text-align: left; border: none; background: none; color: inherit; padding: 4px 0; display: flex; flex-direction: column; gap: 2px; }
+.itin-main em { font-style: normal; font-size: .75rem; color: var(--main); margin-left: 6px; }
+.order { display: flex; flex-direction: column; }
+.order button { border: none; background: none; color: var(--muted); font-size: .7rem; padding: 2px 6px; }

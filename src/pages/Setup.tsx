@@ -15,7 +15,13 @@ const steps: Step[] = [
       ? 'iPhone 要從主畫面打開才收得到提醒：按 Safari 下方「分享」→「加入主畫面」，之後從主畫面圖示開啟。'
       : '按瀏覽器選單中的「加到主畫面」或「安裝應用程式」，用起來會像 App。',
   },
-  { key: 'notify', title: '通知', why: '出發前提醒填入境申報、預辦登機、退稅。', ask: () => Notification.requestPermission() },
+  {
+    key: 'notify', title: '通知',
+    why: !('Notification' in window)
+      ? (isIos ? 'iPhone 只有從主畫面圖示開啟時才能開通知。請先加入主畫面，再從圖示開啟後到「設定 → 權限狀態」補開。' : '這個瀏覽器不支援通知。')
+      : '出發前提醒填入境申報、預辦登機、退稅。',
+    ask: 'Notification' in window ? () => Notification.requestPermission() : undefined,
+  },
   {
     key: 'geo', title: '定位', why: '打卡、附近推薦、導航從目前位置出發。',
     ask: () => new Promise((res) => navigator.geolocation.getCurrentPosition(res, res)),
