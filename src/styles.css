@@ -22,6 +22,8 @@ a { color: inherit; text-decoration: none; }
 button, input { font: inherit; }
 
 .page { max-width: 520px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+/* 捲動時內容不跑進 iPhone 狀態列底下 */
+.safe-top { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 30; }
 .page.center { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; text-align: center; }
 .brand { color: var(--main); letter-spacing: 2px; }
 .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
