@@ -1,0 +1,9 @@
+{
+  // 若用 Cloudflare Workers 部署：建置後把 dist 當靜態網站，所有路徑回到 index.html（單頁應用）
+  "name": "tourweb",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
