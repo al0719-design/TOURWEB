@@ -128,3 +128,10 @@ fieldset.plain { border: none; padding: 0; margin: 0; }
 .flight-line { color: var(--main); font-size: 1.2rem; border-bottom: 1.5px dashed var(--line); padding: 0 12px 4px; }
 .hotel { display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
 .hotel a { color: var(--main); }
+
+/* iOS 26 的主畫面 App 會在狀態列下方再加一段系統模糊效果，網站無法關掉；
+   從主畫面開啟時把內容再往下移，避開模糊帶 */
+@media (display-mode: standalone) {
+  .page { padding-top: calc(env(safe-area-inset-top) + 40px); }
+  .safe-top { height: calc(env(safe-area-inset-top) + 24px); }
+}
