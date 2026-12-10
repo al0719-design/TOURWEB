@@ -21,7 +21,7 @@ body { margin: 0; }
 a { color: inherit; text-decoration: none; }
 button, input { font: inherit; }
 
-.page { max-width: 520px; margin: 0 auto; padding: 16px 16px calc(88px + env(safe-area-inset-bottom)); }
+.page { max-width: 520px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
 .page.center { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; text-align: center; }
 .brand { color: var(--main); letter-spacing: 2px; }
 .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
