@@ -116,3 +116,13 @@ fieldset.plain { border: none; padding: 0; margin: 0; }
 .itin-main em { font-style: normal; font-size: .75rem; color: var(--main); margin-left: 6px; }
 .order { display: flex; flex-direction: column; }
 .order button { border: none; background: none; color: var(--muted); font-size: .7rem; padding: 2px 6px; }
+.add-card { width: 100%; border: 1.5px dashed var(--line); background: none; color: var(--main); font-weight: 600; text-align: center; box-shadow: none; }
+.flight { cursor: pointer; }
+.flight-top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.flight-body { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin-bottom: 4px; }
+.flight .end { display: flex; flex-direction: column; gap: 2px; }
+.flight .end.right { align-items: flex-end; text-align: right; }
+.big-time { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.flight-line { color: var(--main); font-size: 1.2rem; border-bottom: 1.5px dashed var(--line); padding: 0 12px 4px; }
+.hotel { display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
+.hotel a { color: var(--main); }
