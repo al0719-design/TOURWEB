@@ -135,3 +135,16 @@ fieldset.plain { border: none; padding: 0; margin: 0; }
   .page { padding-top: calc(env(safe-area-inset-top) + 40px); }
   .safe-top { height: calc(env(safe-area-inset-top) + 24px); }
 }
+.card h3 { margin: 0 0 8px; font-size: 1rem; }
+.link-row { display: flex; align-items: center; gap: 8px; }
+.link-row .go { margin-left: auto; }
+.member-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.member-row > span:first-child { flex: 1; }
+.member-actions { display: flex; gap: 6px; width: 100%; justify-content: flex-end; }
+.pin-inline { letter-spacing: 3px; color: var(--text); }
+.plain-list { margin: 0; padding-left: 18px; line-height: 1.8; }
+.plain-list a { color: var(--main); }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.row3 .btn { font-size: .85rem; padding: 10px 4px; }
+.card.unread { border-left: 4px solid var(--main); }
+.end-trip { color: #fff; background: var(--warn); border-color: var(--warn); margin-top: 8px; }
