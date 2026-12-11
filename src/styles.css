@@ -167,3 +167,4 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .split-row span { flex: 1; }
 .split-row input { width: 120px; }
 .cur-toggle { justify-content: center; }
+.version { text-align: center; margin-top: 12px; }

@@ -144,6 +144,7 @@ export default function Settings() {
       </section>
 
       <Link to="/?list=1" className="btn big">切換旅行</Link>
+      <p className="muted small version">版本 {__BUILD__}</p>
       {isOwner && trip?.status !== 'ended' && (
         <button className="btn big end-trip" onClick={endTrip}>結束旅行</button>
       )}

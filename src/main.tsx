@@ -14,6 +14,14 @@ import Settings from './pages/Settings'
 import Inbox from './pages/Inbox'
 import Expenses from './pages/Expenses'
 import { applyFontSize } from './lib/fontSize'
+import { registerSW } from 'virtual:pwa-register'
+
+// 有新版就自動更新並重新載入；每次回到 App 時檢查一次
+const updateSW = registerSW({ immediate: true })
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') navigator.serviceWorker?.getRegistration().then((r) => r?.update())
+})
+void updateSW
 
 applyFontSize()
 import Flights from './pages/Flights'
