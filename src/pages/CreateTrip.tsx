@@ -56,7 +56,10 @@ export default function CreateTrip() {
       <div className="card">
         <h2>匯入行程</h2>
         <p className="muted">把行程計畫文件交給 Claude 解析，它會透過連接器直接寫入；不確定的地方會在對話中問你。</p>
-        <button className="btn" disabled title="Claude 連接器完成後開放">用 Claude 匯入行程（即將開放）</button>
+        <a className="btn" target="_blank" rel="noreferrer"
+          href={`https://claude.ai/new?q=${encodeURIComponent(`請用 TOURWEB 連接器，把我接下來上傳的行程文件匯入「${trip.name}」（${trip.start_date} 至 ${trip.end_date}）：每日行程、班機、飯店分別寫入，不確定的地方先問我。`)}`}>
+          用 Claude 匯入行程</a>
+        <p className="muted small">第一次使用前，先到「設定 → Claude 連接器」產生網址並加到 claude.ai。</p>
         <Link className="btn" to={`/trip/${trip.id}/itinerary`}>手動輸入</Link>
       </div>
       <div className="card pin">

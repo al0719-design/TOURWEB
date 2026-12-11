@@ -17,6 +17,7 @@ export default function Settings() {
   const [unread, setUnread] = useState(0)
   const [members, setMembers] = useState<Member[]>([])
   const [perms, setPerms] = useState<Record<string, string>>({})
+  const [connector, setConnector] = useState('')
   const isOwner = role === 'owner'
 
   async function loadMembers() {
@@ -48,6 +49,13 @@ export default function Settings() {
     await supabase.from('trip_members').update({ status: 'removed' }).eq('trip_id', tripId).eq('user_id', m.user_id)
     loadMembers()
   }
+  async function newConnectorKey() {
+    if (connector === '' && !confirm('產生新網址後，舊的網址會立刻失效（若之前加過，要回 claude.ai 更新）。繼續？')) return
+    const { data, error } = await supabase.rpc('create_connector_key')
+    if (error) return alert(error.message)
+    setConnector(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/mcp?key=${data}`)
+  }
+
   async function endTrip() {
     if (!confirm('結束旅行後，所有人都不能再修改任何內容（包括日記），只能檢視與匯出。確定結束嗎？')) return
     if (!confirm('再確認一次：真的要結束這趟旅行？')) return
@@ -108,6 +116,22 @@ export default function Settings() {
       </section>
 
       <section className="card">
+        <h3>Claude 連接器</h3>
+        <p className="muted small">在 Claude App 用說的就能匯入或修改行程。網址只會顯示這一次，請直接貼到 claude.ai；網址等同你的鑰匙，不要分享給別人。</p>
+        {connector ? (
+          <>
+            <textarea readOnly rows={3} value={connector} onFocus={(e) => e.currentTarget.select()} />
+            <button className="btn small" onClick={() => navigator.clipboard?.writeText(connector)}>複製網址</button>
+            <ol className="plain-list small">
+              <li>用電腦或手機瀏覽器打開 claude.ai（不是 App），進入「設定 → 連接器」。</li>
+              <li>選「新增自訂連接器」，名稱填 TOURWEB，網址貼上面這串，按新增。</li>
+              <li>之後在 Claude App 的對話中，從「＋ → 連接器」打開 TOURWEB 就能用。</li>
+            </ol>
+          </>
+        ) : <button className="btn small" onClick={newConnectorKey}>產生我的連接器網址</button>}
+      </section>
+
+      <section className="card">
         <h3>權限狀態</h3>
         {Object.entries(perms).map(([k, v]) => (
           <div key={k} className="member-row"><span>{k}</span><span className="muted small">{permLabel(v)}</span></div>
@@ -116,7 +140,7 @@ export default function Settings() {
       </section>
 
       <section className="card muted small">
-        即將加入：時間提醒、匯率、離線下載、裝置轉移碼、Claude 連接器、AI 額度、必辦事項範本、匯出資料。
+        即將加入：時間提醒、離線下載、裝置轉移碼、AI 額度、必辦事項範本、匯出資料。
       </section>
 
       <Link to="/?list=1" className="btn big">切換旅行</Link>
