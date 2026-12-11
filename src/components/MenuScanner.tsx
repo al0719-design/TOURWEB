@@ -47,7 +47,12 @@ export default function MenuScanner({ tripId, autoOpen = false }: { tripId: stri
         .insert({ trip_id: tripId, user_id: u.user!.id, image_path: path }).select('id').single()
       if (error) throw error
       setBusy('辨識中，約 10–20 秒…')
-      await supabase.functions.invoke('menu', { body: { scan_id: scan.id } })
+      const { error: fnErr } = await supabase.functions.invoke('menu', { body: { scan_id: scan.id } })
+      if (fnErr) {
+        let detail = fnErr.message
+        try { detail = (await (fnErr as any).context?.json())?.error ?? detail } catch { /* 沒有內文 */ }
+        sessionStorage.setItem(`menuErr:${scan.id}`, detail)
+      }
       nav(`/trip/${tripId}/menu/${scan.id}`)
     } catch (e: any) {
       setError(e.message ?? String(e))

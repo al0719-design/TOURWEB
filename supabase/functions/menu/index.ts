@@ -3,13 +3,17 @@
 // 需要的 Secret：GEMINI_API_KEY（Supabase 後台 Edge Functions → Secrets）
 // 可選：GEMINI_FLASH_MODEL、GEMINI_LITE_MODEL（預設用 Google 的 latest 別名）
 //       GEMINI_FLASH_LIMIT、GEMINI_LITE_LIMIT（每日上限，預設 18、480）
-// 部署：Edge Functions → 新增函式 menu → 貼上本檔 → JWT 驗證保持開啟
+// 部署：Edge Functions → 新增函式 menu → 貼上本檔 → 關閉 JWT 驗證
+//
+// 身分驗證在函式內做：用呼叫者的登入憑證讀取這筆菜單（RLS：必須是旅行成員），讀不到就拒絕。
+// 不依賴閘道的 JWT 驗證（新版金鑰的專案會被舊式驗證擋下），也不需要 service role 金鑰。
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import postgres from 'npm:postgres@3.4.5'
 
 const env = (k: string, d = '') => Deno.env.get(k) ?? d
 const SUPABASE_URL = env('SUPABASE_URL')
 const ANON = env('SUPABASE_ANON_KEY') || env('SUPABASE_PUBLISHABLE_KEY')
-const SERVICE = env('SUPABASE_SERVICE_ROLE_KEY') || env('SUPABASE_SECRET_KEY')
+const sql = postgres(env('SUPABASE_DB_URL'), { prepare: false, max: 2, idle_timeout: 20 })
 const MODELS = [
   { id: env('GEMINI_FLASH_MODEL', 'gemini-flash-latest'), limit: +env('GEMINI_FLASH_LIMIT', '18') },
   { id: env('GEMINI_LITE_MODEL', 'gemini-flash-lite-latest'), limit: +env('GEMINI_LITE_LIMIT', '480') },
@@ -91,30 +95,33 @@ Deno.serve(async (req) => {
   let scan_id: string | undefined
   try {
     ;({ scan_id } = await req.json())
-    // 用呼叫者身分確認看得到這筆（RLS：必須是這趟旅行的成員）
-    const userDb = createClient(SUPABASE_URL, ANON, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } })
+    if (!env('GEMINI_API_KEY')) throw new Error('尚未設定 GEMINI_API_KEY（Supabase → Edge Functions → Secrets）')
+    // 用呼叫者的身分讀取（apikey 由網站一併送來）
+    const userDb = createClient(SUPABASE_URL, req.headers.get('apikey') || ANON, {
+      global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+      auth: { persistSession: false },
+    })
     const { data: scan } = await userDb.from('menu_scans').select('id, image_path').eq('id', scan_id).single()
-    if (!scan) return json({ error: '找不到這張菜單，或你不是這趟旅行的成員' }, 404)
+    if (!scan) return json({ status: 'failed', error: '找不到這張菜單，或你不是這趟旅行的成員' }, 404)
 
-    const admin = createClient(SUPABASE_URL, SERVICE)
-    const { data: file, error: dlErr } = await admin.storage.from('menus').download(scan.image_path)
-    if (dlErr || !file) throw new Error('讀取照片失敗')
+    const { data: file, error: dlErr } = await userDb.storage.from('menus').download(scan.image_path)
+    if (dlErr || !file) throw new Error(`讀取照片失敗：${dlErr?.message ?? ''}`)
     const image = toBase64(await file.arrayBuffer())
 
     for (const m of MODELS) {
-      const { data: ok } = await admin.rpc('consume_ai_quota', { p_model: m.id, p_limit: m.limit })
+      const [{ ok }] = await sql`select consume_ai_quota(${m.id}, ${m.limit}) as ok`
       if (!ok) continue
       const out = await gemini(m.id, image, file.type || 'image/jpeg')
-      if ('quota' in out) { await admin.rpc('exhaust_ai_quota', { p_model: m.id, p_limit: m.limit }); continue }
-      await admin.from('menu_scans').update({
-        items: out.result.items, notices: out.result.notices, model: m.id, status: 'done',
-      }).eq('id', scan_id)
+      if ('quota' in out) { await sql`select exhaust_ai_quota(${m.id}, ${m.limit})`; continue }
+      await sql`update menu_scans set items = ${sql.json(out.result.items as any)}, notices = ${sql.json(out.result.notices as any)},
+                model = ${m.id}, status = 'done' where id = ${scan_id!}`
       return json({ status: 'done', model: m.id })
     }
-    await admin.from('menu_scans').update({ status: 'quota_exceeded' }).eq('id', scan_id)
+    await sql`update menu_scans set status = 'quota_exceeded' where id = ${scan_id!}`
     return json({ status: 'quota_exceeded' })
   } catch (e) {
-    if (scan_id) await createClient(SUPABASE_URL, SERVICE).from('menu_scans').update({ status: 'failed' }).eq('id', scan_id)
-    return json({ status: 'failed', error: (e as Error).message }, 500)
+    const msg = (e as Error).message
+    if (scan_id) await sql`update menu_scans set status = 'failed', notices = ${sql.json([`辨識失敗：${msg}`])} where id = ${scan_id}`.catch(() => {})
+    return json({ status: 'failed', error: msg }, 500)
   }
 })

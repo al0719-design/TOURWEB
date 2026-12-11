@@ -71,9 +71,16 @@ export default function MenuResult() {
     }
   }
 
+  const [callErr, setCallErr] = useState(sessionStorage.getItem(`menuErr:${scanId}`) ?? '')
   async function retry() {
     setRetrying(true)
-    await supabase.functions.invoke('menu', { body: { scan_id: scanId } })
+    setCallErr('')
+    const { error } = await supabase.functions.invoke('menu', { body: { scan_id: scanId } })
+    if (error) {
+      let detail = error.message
+      try { detail = (await (error as any).context?.json())?.error ?? detail } catch { /* 沒有內文 */ }
+      setCallErr(detail)
+    }
     setRetrying(false)
     load()
   }
@@ -90,6 +97,7 @@ export default function MenuResult() {
         <div className="card notice">
           <strong>{scan.status === 'quota_exceeded' ? `今天的免費額度用完了，${quotaResetLabel()} 恢復` : scan.status === 'failed' ? '這次辨識失敗' : '還在辨識中'}</strong>
           <p>照片已經存下來了，可以稍後再試。</p>
+          {callErr && <p className="small">錯誤原因：{callErr}</p>}
           <button className="btn" disabled={retrying} onClick={retry}>{retrying ? '辨識中…' : '重新辨識'}</button>
         </div>
       )}
