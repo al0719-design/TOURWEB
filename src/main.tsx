@@ -13,6 +13,8 @@ import Itinerary from './pages/Itinerary'
 import Settings from './pages/Settings'
 import Inbox from './pages/Inbox'
 import Expenses from './pages/Expenses'
+import Translate from './pages/Translate'
+import MenuResult from './pages/MenuResult'
 import { applyFontSize } from './lib/fontSize'
 import { registerSW } from 'virtual:pwa-register'
 
@@ -29,7 +31,7 @@ import Flights from './pages/Flights'
 // 尚未完成的頁面先用「建置中」頁面佔位，路徑與規格文件一致
 const pending: [string, string][] = [
   ['map', '地圖'],
-  ['translate', '翻譯'], ['menu', '菜單翻譯'], ['menu/:scanId', '菜單翻譯結果'], ['voice', '語音翻譯'],
+
   ['docs', '票券與文件'], ['phrases', '常用語句'], ['notes', '備忘錄'],
   ['notes/:sectionId', '備忘區塊'], ['notes/diary/:date', '日記'],
   ['guides', '旅遊資料'], ['guides/:itemId', '旅遊資料'], ['ai', 'AI'],
@@ -50,6 +52,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/trip/:tripId/itinerary" element={<Itinerary />} />
         <Route path="/trip/:tripId/expenses" element={<Expenses />} />
         <Route path="/trip/:tripId/expenses/new" element={<Expenses openNew />} />
+        <Route path="/trip/:tripId/translate" element={<Translate />} />
+        <Route path="/trip/:tripId/menu" element={<Translate />} />
+        <Route path="/trip/:tripId/voice" element={<Translate />} />
+        <Route path="/trip/:tripId/menu/:scanId" element={<MenuResult />} />
         <Route path="/trip/:tripId/settings" element={<Settings />} />
         <Route path="/trip/:tripId/settings/inbox" element={<Inbox />} />
         <Route path="/trip/:tripId/itinerary/:itemId" element={<Itinerary />} />
