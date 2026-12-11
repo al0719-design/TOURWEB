@@ -15,13 +15,16 @@ const payLabel = (p: string) => PAYS.find(([k]) => k === p)?.[1] ?? p
 
 interface Member { user_id: string; display_name: string }
 interface Expense {
-  id: string; spent_on: string; title: string | null; category: string; amount_jpy: number
+  id: string; spent_on: string; title: string | null; category: string; amount: number; currency: Cur
   payment_method: string; payer_id: string; tax_free: boolean
-  expense_shares: { user_id: string; amount_jpy: number }[]
+  expense_shares: { user_id: string; amount: number }[]
 }
 
+type Cur = 'JPY' | 'TWD'
 const RATE_KEY = 'tourweb.jpyToTwd'
-const yen = (n: number) => `¥${Math.round(n).toLocaleString()}`
+const CUR_KEY = 'tourweb.lastCurrency'
+const SYM: Record<Cur, string> = { JPY: '¥', TWD: 'NT$' }
+const money = (n: number, c: Cur) => `${SYM[c]}${Math.round(n).toLocaleString()}`
 
 /** 記帳：總覽與結算、依日期分組的列表、底部彈出快速新增 */
 export default function Expenses({ openNew = false }: { openNew?: boolean }) {
@@ -39,7 +42,7 @@ export default function Expenses({ openNew = false }: { openNew?: boolean }) {
     setMe(u.user?.id ?? '')
     const [{ data: ms }, { data: ex }] = await Promise.all([
       supabase.from('trip_members').select('user_id, display_name').eq('trip_id', tripId).eq('status', 'approved'),
-      supabase.from('expenses').select('*, expense_shares(user_id, amount_jpy)').eq('trip_id', tripId)
+      supabase.from('expenses').select('*, expense_shares(user_id, amount)').eq('trip_id', tripId)
         .order('spent_on', { ascending: false }).order('created_at', { ascending: false }),
     ])
     setMembers((ms ?? []) as Member[])
@@ -54,33 +57,50 @@ export default function Expenses({ openNew = false }: { openNew?: boolean }) {
   }, [tripId])
 
   const name = (id: string) => members.find((m) => m.user_id === id)?.display_name ?? '？'
-  const twd = (n: number) => (rate && +rate > 0 ? ` ≈ NT$${Math.round(n * +rate).toLocaleString()}` : '')
+  const r = rate && +rate > 0 ? +rate : 0
+  const twd = (n: number, c: Cur = 'JPY') => (c === 'JPY' && r ? ` ≈ NT$${Math.round(n * r).toLocaleString()}` : '')
 
-  // 結算：每人淨額 = 付出 − 應付；用最少次數轉帳配對
-  const { total, paid, owed, transfers } = useMemo(() => {
+  // 結算：每人淨額 = 付出 − 應付，依幣別各自計算；有填匯率時另外合併成台幣一次結清
+  function settle(rows: Expense[], toTwd: boolean) {
     const net: Record<string, number> = {}
-    let total = 0
-    for (const e of list) {
-      total += +e.amount_jpy
-      net[e.payer_id] = (net[e.payer_id] ?? 0) + +e.amount_jpy
-      for (const s of e.expense_shares) net[s.user_id] = (net[s.user_id] ?? 0) - +s.amount_jpy
+    const k = (c: Cur) => (toTwd && c === 'JPY' ? r : 1)
+    for (const e of rows) {
+      net[e.payer_id] = (net[e.payer_id] ?? 0) + +e.amount * k(e.currency)
+      for (const sh of e.expense_shares) net[sh.user_id] = (net[sh.user_id] ?? 0) - +sh.amount * k(e.currency)
     }
-    const paid = list.filter((e) => e.payer_id === me).reduce((a, e) => a + +e.amount_jpy, 0)
-    const owed = list.flatMap((e) => e.expense_shares).filter((s) => s.user_id === me).reduce((a, s) => a + +s.amount_jpy, 0)
-    const debtors = Object.entries(net).filter(([, v]) => v < -0.5).map(([k, v]) => [k, -v] as [string, number])
-    const creditors = Object.entries(net).filter(([, v]) => v > 0.5).map(([k, v]) => [k, v] as [string, number])
-    const transfers: [string, string, number][] = []
+    const debtors = Object.entries(net).filter(([, v]) => v < -0.5).map(([id, v]) => [id, -v] as [string, number])
+    const creditors = Object.entries(net).filter(([, v]) => v > 0.5).map(([id, v]) => [id, v] as [string, number])
     debtors.sort((a, b) => b[1] - a[1]); creditors.sort((a, b) => b[1] - a[1])
+    const out: [string, string, number][] = []
     let i = 0, j = 0
     while (i < debtors.length && j < creditors.length) {
       const amt = Math.min(debtors[i][1], creditors[j][1])
-      transfers.push([debtors[i][0], creditors[j][0], amt])
+      out.push([debtors[i][0], creditors[j][0], amt])
       debtors[i][1] -= amt; creditors[j][1] -= amt
       if (debtors[i][1] < 0.5) i++
       if (creditors[j][1] < 0.5) j++
     }
-    return { total, paid, owed, transfers }
-  }, [list, me])
+    return out
+  }
+
+  const stats = useMemo(() => {
+    const by = (c: Cur) => list.filter((e) => e.currency === c)
+    const sum = (rows: Expense[]) => rows.reduce((a, e) => a + +e.amount, 0)
+    const mine = (rows: Expense[]) => sum(rows.filter((e) => e.payer_id === me))
+    const owe = (rows: Expense[]) => rows.flatMap((e) => e.expense_shares).filter((x) => x.user_id === me).reduce((a, x) => a + +x.amount, 0)
+    const cur = (['JPY', 'TWD'] as Cur[]).filter((c) => by(c).length)
+    return {
+      cur,
+      total: Object.fromEntries(cur.map((c) => [c, sum(by(c))])) as Record<Cur, number>,
+      paid: Object.fromEntries(cur.map((c) => [c, mine(by(c))])) as Record<Cur, number>,
+      owed: Object.fromEntries(cur.map((c) => [c, owe(by(c))])) as Record<Cur, number>,
+      perCur: Object.fromEntries(cur.map((c) => [c, settle(by(c), false)])) as Record<Cur, [string, string, number][]>,
+      combined: r && cur.length > 1 ? settle(list, true) : null,
+    }
+  }, [list, me, r])
+
+  const multi = (o: Record<string, number>) =>
+    stats.cur.length ? stats.cur.map((c) => money(o[c] ?? 0, c)).join(' ＋ ') : money(0, 'JPY')
 
   const days = [...new Set(list.map((e) => e.spent_on))]
   const closeSheet = () => { setEditing(null); if (openNew) nav(`/trip/${tripId}/expenses`, { replace: true }) }
@@ -90,16 +110,25 @@ export default function Expenses({ openNew = false }: { openNew?: boolean }) {
       <header className="topbar"><Link to={`/trip/${tripId}`} className="back">‹ 主畫面</Link><h1>記帳</h1></header>
 
       <section className="card summary">
-        <div><small className="muted">總花費</small><strong>{yen(total)}</strong><small className="muted">{twd(total)}</small></div>
-        <div><small className="muted">我付了</small><strong>{yen(paid)}</strong></div>
-        <div><small className="muted">我應付</small><strong>{yen(owed)}</strong></div>
+        <div><small className="muted">總花費</small><strong>{multi(stats.total)}</strong><small className="muted">{twd(stats.total.JPY ?? 0)}</small></div>
+        <div><small className="muted">我付了</small><strong>{multi(stats.paid)}</strong></div>
+        <div><small className="muted">我應付</small><strong>{multi(stats.owed)}</strong></div>
       </section>
 
       <section className="card">
         <h3>結算</h3>
-        {transfers.length === 0 ? <p className="muted small">目前不用轉帳</p> : transfers.map(([from, to, amt], n) => (
-          <div key={n} className="member-row"><span>{name(from)} → {name(to)}</span><strong>{yen(amt)}</strong></div>
-        ))}
+        {stats.cur.every((c) => stats.perCur[c].length === 0) && <p className="muted small">目前不用轉帳</p>}
+        {stats.cur.map((c) => stats.perCur[c].map(([from, to, amt], n) => (
+          <div key={c + n} className="member-row"><span>{name(from)} → {name(to)}</span><strong>{money(amt, c)}</strong></div>
+        )))}
+        {stats.combined && stats.combined.length > 0 && (
+          <>
+            <p className="muted small">或依匯率合併成台幣一次結清：</p>
+            {stats.combined.map(([from, to, amt], n) => (
+              <div key={'all' + n} className="member-row"><span>{name(from)} → {name(to)}</span><strong>{money(amt, 'TWD')}</strong></div>
+            ))}
+          </>
+        )}
         <label className="rate">1 日圓 ＝
           <input inputMode="decimal" value={rate} placeholder="例如 0.21"
             onChange={(e) => { setRate(e.target.value); localStorage.setItem(RATE_KEY, e.target.value) }} /> 台幣
@@ -118,7 +147,7 @@ export default function Expenses({ openNew = false }: { openNew?: boolean }) {
                 <span>{e.title || CATS.find(([k]) => k === e.category)?.[1].split(' ')[1]}{e.tax_free && <em> 免稅</em>}</span>
                 <small className="muted">{name(e.payer_id)} 付・{payLabel(e.payment_method)}・{e.expense_shares.length} 人分</small>
               </span>
-              <span className="exp-amt">{yen(+e.amount_jpy)}<small className="muted">{twd(+e.amount_jpy)}</small></span>
+              <span className="exp-amt">{money(+e.amount, e.currency)}<small className="muted">{twd(+e.amount, e.currency)}</small></span>
             </button>
           ))}
         </section>
@@ -136,7 +165,8 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
   tripId: string; me: string; members: Member[]; canEdit: boolean; initial: Expense | null
   onDone: () => void; onClose: () => void
 }) {
-  const [amount, setAmount] = useState(initial ? String(initial.amount_jpy) : '')
+  const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
+  const [currency, setCurrency] = useState<Cur>(initial?.currency ?? ((localStorage.getItem(CUR_KEY) as Cur) || 'JPY'))
   const [category, setCategory] = useState(initial?.category ?? 'food')
   const [pay, setPay] = useState(initial?.payment_method ?? 'cash')
   const [title, setTitle] = useState(initial?.title ?? '')
@@ -145,8 +175,8 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
   const [taxFree, setTaxFree] = useState(initial?.tax_free ?? false)
   const [who, setWho] = useState<string[]>(initial ? initial.expense_shares.map((s) => s.user_id) : members.map((m) => m.user_id))
   const [custom, setCustom] = useState<Record<string, string> | null>(
-    initial && new Set(initial.expense_shares.map((s) => s.amount_jpy)).size > 1
-      ? Object.fromEntries(initial.expense_shares.map((s) => [s.user_id, String(s.amount_jpy)])) : null)
+    initial && new Set(initial.expense_shares.map((s) => s.amount)).size > 1
+      ? Object.fromEntries(initial.expense_shares.map((s) => [s.user_id, String(s.amount)])) : null)
   const [error, setError] = useState('')
   // 從快速動作直接打開時成員可能還沒載入，載入後預設全員平分、付款人為自己
   useEffect(() => {
@@ -155,10 +185,10 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
   }, [members, me])
 
   /** 平分時除不盡的零頭依序加給前幾位，確保總和等於金額 */
-  function shares(total: number): { user_id: string; amount_jpy: number }[] {
-    if (custom) return Object.entries(custom).filter(([, v]) => +v > 0).map(([user_id, v]) => ({ user_id, amount_jpy: Math.round(+v) }))
+  function shares(total: number): { user_id: string; amount: number }[] {
+    if (custom) return Object.entries(custom).filter(([, v]) => +v > 0).map(([user_id, v]) => ({ user_id, amount: Math.round(+v) }))
     const base = Math.floor(total / who.length)
-    return who.map((user_id, i) => ({ user_id, amount_jpy: base + (i < total - base * who.length ? 1 : 0) }))
+    return who.map((user_id, i) => ({ user_id, amount: base + (i < total - base * who.length ? 1 : 0) }))
   }
 
   async function save() {
@@ -166,8 +196,9 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
     if (!(total > 0)) return setError('請輸入金額')
     if (!custom && who.length === 0) return setError('請至少選一位分帳成員')
     const sh = shares(total)
-    if (custom && sh.reduce((a, s) => a + s.amount_jpy, 0) !== total) return setError('自訂金額加起來要等於總金額')
-    const row = { trip_id: tripId, amount_jpy: total, category, payment_method: pay, title: title || null,
+    if (custom && sh.reduce((a, s) => a + s.amount, 0) !== total) return setError('自訂金額加起來要等於總金額')
+    localStorage.setItem(CUR_KEY, currency)
+    const row = { trip_id: tripId, amount: total, currency, category, payment_method: pay, title: title || null,
       payer_id: payer, spent_on: day, tax_free: taxFree }
     let id = initial?.id
     if (id) {
@@ -192,7 +223,13 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
   return (
     <Sheet title={initial ? '這一筆' : '記一筆'} onClose={onClose}>
       <fieldset disabled={!canEdit} className="plain">
-        <input className="amount-input" inputMode="numeric" placeholder="¥ 金額" value={amount}
+        <div className="chips cur-toggle">
+          {(['JPY', 'TWD'] as Cur[]).map((c) => (
+            <button key={c} type="button" className={`chip ${currency === c ? 'on' : ''}`} onClick={() => setCurrency(c)}>
+              {c === 'JPY' ? '¥ 日圓' : 'NT$ 台幣'}</button>
+          ))}
+        </div>
+        <input className="amount-input" inputMode="numeric" placeholder={`${SYM[currency]} 金額`} value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} autoFocus={!initial} />
         <div className="chips">{CATS.map(([k, l]) => (
           <button key={k} type="button" className={`chip ${category === k ? 'on' : ''}`} onClick={() => setCategory(k)}>{l}</button>))}</div>
@@ -216,7 +253,7 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
           </div>
           {members.map((m) => custom ? (
             <label key={m.user_id} className="split-row"><span>{m.display_name}</span>
-              <input inputMode="numeric" value={custom[m.user_id] ?? ''} placeholder="¥"
+              <input inputMode="numeric" value={custom[m.user_id] ?? ''} placeholder={SYM[currency]}
                 onChange={(e) => setCustom({ ...custom, [m.user_id]: e.target.value.replace(/\D/g, '') })} /></label>
           ) : (
             <label key={m.user_id} className="check"><input type="checkbox" checked={who.includes(m.user_id)}
