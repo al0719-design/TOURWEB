@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useTrip } from '../lib/useTrip'
 import { fmtDay, todayIso } from '../lib/util'
 import Sheet from '../components/Sheet'
+import { compressImage, quotaResetLabel } from '../lib/image'
 
 const CATS: [string, string][] = [
   ['food', '🍽 餐飲'], ['transport', '🚄 交通'], ['lodging', '🏨 住宿'], ['ticket', '🎫 門票'],
@@ -17,10 +18,19 @@ interface Member { user_id: string; display_name: string }
 interface Expense {
   id: string; spent_on: string; title: string | null; category: string; amount: number; currency: Cur
   payment_method: string; payer_id: string; tax_free: boolean
+  receipt_path?: string | null; receipt_items?: ReceiptItem[] | null
   expense_shares: { user_id: string; amount: number }[]
 }
 
 type Cur = 'JPY' | 'TWD'
+interface ReceiptItem { ja: string; zh: string; price: number; qty?: number }
+
+const toB64 = async (b: Blob) => {
+  const bytes = new Uint8Array(await b.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
 const RATE_KEY = 'tourweb.jpyToTwd'
 const CUR_KEY = 'tourweb.lastCurrency'
 const SYM: Record<Cur, string> = { JPY: '¥', TWD: 'NT$' }
@@ -178,6 +188,49 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
     initial && new Set(initial.expense_shares.map((s) => s.amount)).size > 1
       ? Object.fromEntries(initial.expense_shares.map((s) => [s.user_id, String(s.amount)])) : null)
   const [error, setError] = useState('')
+  const [receiptPath, setReceiptPath] = useState<string | null>(initial?.receipt_path ?? null)
+  const [items, setItems] = useState<ReceiptItem[] | null>(initial?.receipt_items ?? null)
+  const [notes, setNotes] = useState<string[]>([])
+  const [scanning, setScanning] = useState(false)
+  const [receiptUrl, setReceiptUrl] = useState('')
+
+  /** 拍收據：存照片、請 Gemini 讀出金額等欄位，自動填入（仍可手動修改） */
+  async function scanReceipt(f: File | undefined) {
+    if (!f) return
+    setScanning(true); setError(''); setNotes([])
+    try {
+      const blob = await compressImage(f, 1600, 0.85)
+      const path = `${tripId}/${crypto.randomUUID()}.jpg`
+      const up = supabase.storage.from('receipts').upload(path, blob, { contentType: 'image/jpeg' })
+      const { data, error: fnErr } = await supabase.functions.invoke('receipt', { body: { trip_id: tripId, image: await toB64(blob), mime: 'image/jpeg' } })
+      const { error: upErr } = await up
+      if (!upErr) { if (receiptPath) supabase.storage.from('receipts').remove([receiptPath]); setReceiptPath(path); setReceiptUrl(URL.createObjectURL(blob)) }
+      if (fnErr) {
+        const body = await (fnErr as any).context?.json?.().catch(() => null)
+        if (body?.error === 'quota_exceeded') throw new Error(`今天的免費辨識額度用完了（${quotaResetLabel()} 重置），照片已存，請手動輸入金額。`)
+        throw new Error('辨識失敗：' + (body?.error ?? fnErr.message) + '。照片已存，請手動輸入。')
+      }
+      const r = data as { total: number; currency: Cur; store_zh: string; store_ja: string; date: string; category: string; payment: string; tax_free: boolean; items: ReceiptItem[]; notes: string[] }
+      if (r.total > 0) setAmount(String(Math.round(r.total)))
+      setCurrency(r.currency)
+      if (CATS.some(([k]) => k === r.category)) setCategory(r.category)
+      if (PAYS.some(([k]) => k === r.payment)) setPay(r.payment)
+      if (r.store_zh || r.store_ja) setTitle(r.store_zh && r.store_ja && r.store_zh !== r.store_ja ? `${r.store_zh}（${r.store_ja}）` : r.store_zh || r.store_ja)
+      if (/^\d{4}-\d{2}-\d{2}$/.test(r.date)) setDay(r.date)
+      setTaxFree(r.tax_free)
+      setItems(r.items?.length ? r.items : null)
+      setNotes([...(r.total > 0 ? [] : ['沒讀到總金額，請手動輸入']), ...(r.notes ?? [])])
+    } catch (e) {
+      setError((e as Error).message)
+    } finally { setScanning(false) }
+  }
+  async function viewReceipt() {
+    if (receiptUrl) return window.open(receiptUrl, '_blank')
+    if (!receiptPath) return
+    const { data } = await supabase.storage.from('receipts').download(receiptPath)
+    if (data) { const u = URL.createObjectURL(data); setReceiptUrl(u); window.open(u, '_blank') }
+  }
+
   // 從快速動作直接打開時成員可能還沒載入，載入後預設全員平分、付款人為自己
   useEffect(() => {
     if (!initial && members.length && who.length === 0) setWho(members.map((m) => m.user_id))
@@ -199,7 +252,7 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
     if (custom && sh.reduce((a, s) => a + s.amount, 0) !== total) return setError('自訂金額加起來要等於總金額')
     localStorage.setItem(CUR_KEY, currency)
     const row = { trip_id: tripId, amount: total, currency, category, payment_method: pay, title: title || null,
-      payer_id: payer, spent_on: day, tax_free: taxFree }
+      payer_id: payer, spent_on: day, tax_free: taxFree, receipt_path: receiptPath, receipt_items: items }
     let id = initial?.id
     if (id) {
       const { error } = await supabase.from('expenses').update(row).eq('id', id)
@@ -217,12 +270,24 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
   async function remove() {
     if (!initial || !confirm('刪除這筆？')) return
     await supabase.from('expenses').delete().eq('id', initial.id)
+    if (initial.receipt_path) await supabase.storage.from('receipts').remove([initial.receipt_path])
     onDone()
   }
 
   return (
     <Sheet title={initial ? '這一筆' : '記一筆'} onClose={onClose}>
       <fieldset disabled={!canEdit} className="plain">
+        <div className="receipt-bar">
+          {canEdit && (
+            <label className={`btn ${scanning ? '' : 'primary'} receipt-btn`}>
+              {scanning ? '辨識中…' : receiptPath ? '📷 重拍收據' : '📷 拍收據自動填'}
+              <input type="file" accept="image/*" capture="environment" hidden disabled={scanning}
+                onChange={(e) => { scanReceipt(e.target.files?.[0]); e.target.value = '' }} />
+            </label>
+          )}
+          {receiptPath && <button type="button" className="btn" onClick={viewReceipt}>🧾 看收據</button>}
+        </div>
+        {notes.map((n, i) => <p key={i} className="small warn-text">⚠️ {n}</p>)}
         <div className="chips cur-toggle">
           {(['JPY', 'TWD'] as Cur[]).map((c) => (
             <button key={c} type="button" className={`chip ${currency === c ? 'on' : ''}`} onClick={() => setCurrency(c)}>
@@ -261,6 +326,17 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
           ))}
           <label className="check"><input type="checkbox" checked={taxFree} onChange={(e) => setTaxFree(e.target.checked)} /> 免稅購物（回程退稅提醒會列出）</label>
         </details>
+        {items && (
+          <details className="more" open={!initial}>
+            <summary>收據明細（{items.length} 項）</summary>
+            {items.map((it, i) => (
+              <div key={i} className="rc-item">
+                <span><strong>{it.zh}</strong><small className="muted"> {it.ja}{it.qty && it.qty > 1 ? ` ×${it.qty}` : ''}</small></span>
+                <span>{SYM[currency]}{Math.round(it.price).toLocaleString()}</span>
+              </div>
+            ))}
+          </details>
+        )}
       </fieldset>
       {error && <p className="error">{error}</p>}
       {canEdit && <button className="btn primary big" onClick={save}>儲存</button>}

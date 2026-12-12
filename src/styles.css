@@ -307,3 +307,8 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .sv-memo { font-size: 1.05rem; user-select: text; -webkit-user-select: text; }
 .sv-ja { font-size: 1.2rem; }
 .hotel-tel { display: inline-block; margin: 4px 0; font-weight: 600; text-decoration: none; }
+/* 收據 */
+.receipt-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+.receipt-btn { flex: 1; text-align: center; cursor: pointer; }
+.rc-item { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.rc-item:last-child { border-bottom: none; }
