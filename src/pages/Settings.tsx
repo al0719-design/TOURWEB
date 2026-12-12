@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useTrip } from '../lib/useTrip'
+import { cancelTransfer, forgetLocalSession, startTransfer, transferStatus } from '../lib/transfer'
 import { applyFontSize, FONT_SIZES, getFontSize } from '../lib/fontSize'
 
 interface Member { user_id: string; display_name: string; role: string; status: string }
@@ -19,6 +20,27 @@ export default function Settings() {
   const [perms, setPerms] = useState<Record<string, string>>({})
   const [connector, setConnector] = useState('')
   const isOwner = role === 'owner'
+  const [xfer, setXfer] = useState('')
+  const [xferState, setXferState] = useState('')
+
+  async function beginXfer() {
+    try { setXfer(await startTransfer()); setXferState('pending') } catch (e) { alert('產生失敗：' + (e as Error).message) }
+  }
+  async function stopXfer() { await cancelTransfer(); setXfer(''); setXferState('') }
+  // 每 3 秒查一次是否已被新手機接走
+  useEffect(() => {
+    if (!xfer || xferState !== 'pending') return
+    const t = setInterval(async () => {
+      const st = await transferStatus(xfer)
+      if (st === 'claimed') {
+        clearInterval(t)
+        forgetLocalSession()
+        alert('已轉移到新手機，這邊會登出。')
+        location.href = '/'
+      } else if (st !== 'pending') { setXferState(st); clearInterval(t); cancelTransfer() }
+    }, 3000)
+    return () => clearInterval(t)
+  }, [xfer, xferState])
 
   async function loadMembers() {
     const { data } = await supabase.from('trip_members').select('user_id, display_name, role, status')
@@ -103,16 +125,21 @@ export default function Settings() {
         ))}
       </section>
 
+      <Link to={`/trip/${tripId}/emergency`} className="card note-sec">
+        <span className="ns-icon">🆘</span>
+        <span className="ns-main"><strong>緊急資訊</strong><span className="muted small">報警、駐外館處、旅平險電話，行李與班機出狀況的錦囊</span></span>
+      </Link>
+
       <section className="card">
-        <h3>緊急資訊</h3>
-        <ul className="plain-list">
-          <li>警察：<a href="tel:110">110</a></li>
-          <li>救護車、消防：<a href="tel:119">119</a></li>
-          <li>台北駐大阪經濟文化辦事處福岡分處 急難救助（24 小時，日本境內撥打）：<a href="tel:09019229740">090-1922-9740</a>
-            <br /><small className="muted">僅限車禍、搶劫、危及生命等緊急情況；一般護照簽證事項請於上班時間洽辦公室。</small>
-            <br /><a className="small" href="https://roc-taiwan.org/jpfuk/post/4377.html" target="_blank" rel="noreferrer">官方公告 ↗</a></li>
-        </ul>
-        <p className="muted small">旅平險電話與「飛行事件對策」（行李破損、遺失的處理步驟）即將加入。</p>
+        <h3>換手機／換到主畫面 App</h3>
+        <p className="muted small">在舊的這邊產生轉移碼，到新手機（或主畫面 App）的首頁輸入，就能接回同一個身分和所有旅行。10 分鐘內有效、只能用一次。</p>
+        {xfer ? (
+          <>
+            <div className="xfer-code">{xfer.match(/.{1,4}/g)!.join(' ')}</div>
+            <p className="muted small">{xferState === 'expired' ? '已過期，請重新產生。' : '等待新手機輸入中…轉移完成後這邊會自動登出。'}</p>
+            <button className="btn small" onClick={stopXfer}>取消</button>
+          </>
+        ) : <button className="btn small" onClick={beginXfer}>產生轉移碼</button>}
       </section>
 
       <section className="card">
@@ -140,7 +167,7 @@ export default function Settings() {
       </section>
 
       <section className="card muted small">
-        即將加入：時間提醒、離線下載、裝置轉移碼、AI 額度、必辦事項範本、匯出資料。
+        即將加入：時間提醒、離線下載、AI 額度、必辦事項範本、匯出資料。
       </section>
 
       <Link to="/?list=1" className="btn big">切換旅行</Link>

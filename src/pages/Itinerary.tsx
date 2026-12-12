@@ -146,6 +146,12 @@ export default function Itinerary() {
           </fieldset>
           {error && <p className="error">{error}</p>}
           {draft.id && <a className="btn big" href={navUrl(draft)} target="_blank" rel="noreferrer">開始導航</a>}
+          {draft.id && canEdit && (
+            <a className="btn big" target="_blank" rel="noreferrer"
+               href={`https://claude.ai/new?q=${encodeURIComponent(`請用 TOURWEB 連接器調整「${trip.name}」${fmtDay(draft.day)} 的行程「${draft.title}」：`)}`}>
+              在 Claude 調整
+            </a>
+          )}
           {canEdit && <button className="btn primary big" onClick={save}>儲存</button>}
           {canEdit && draft.id && <button className="btn ghost danger" onClick={remove}>刪除這項</button>}
         </Sheet>

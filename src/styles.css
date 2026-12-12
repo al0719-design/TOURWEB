@@ -233,3 +233,11 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .card a.btn { display: block; text-align: center; margin-top: 10px; text-decoration: none; }
 .warn-text { color: var(--warn); }
 .field select { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); }
+
+/* 緊急資訊、轉移碼 */
+.kit summary { font-weight: 600; cursor: pointer; }
+.kit ol { margin: 10px 0 0; padding-left: 1.3em; line-height: 1.7; }
+.section-title { margin: 20px 0 10px; font-size: 1rem; }
+.xfer-code { font-size: 2rem; font-weight: 700; letter-spacing: .12em; text-align: center; padding: 12px; background: var(--bg); border-radius: 12px; margin: 8px 0; font-family: ui-monospace, Menlo, monospace; }
+.xfer summary { cursor: pointer; }
+.xfer .note-input { margin-top: 8px; letter-spacing: .1em; }

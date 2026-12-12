@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ensureSession, getDisplayName, setDisplayName, supabase } from '../lib/supabase'
 import type { MyTrip } from '../lib/types'
 import { fmtDay } from '../lib/util'
+import { claimTransfer } from '../lib/transfer'
 
 /** P1 入口：輸入名稱、創建或加入；下方列出進行中與過去的旅行 */
 export default function Entry() {
@@ -36,6 +37,19 @@ export default function Entry() {
     })()
   }, [nav])
 
+  const [code, setCode] = useState('')
+  const [claiming, setClaiming] = useState(false)
+  async function claim() {
+    setClaiming(true); setError('')
+    try {
+      await claimTransfer(code)
+      location.href = '/?list=1'
+    } catch (e) {
+      setError((e as Error).message)
+      setClaiming(false)
+    }
+  }
+
   const go = (path: string) => {
     if (!name.trim()) return setError('請先輸入名稱')
     setDisplayName(name.trim())
@@ -63,6 +77,13 @@ export default function Entry() {
         <button className="btn big" onClick={() => go('/join')}>加入旅遊專案</button>
       </div>
       {error && <p className="error">{error}</p>}
+
+      <details className="card xfer">
+        <summary>換手機？用轉移碼接回原本的身分</summary>
+        <p className="muted small">在舊手機（或 Safari）打開任一趟旅行的「設定 → 換手機」產生 8 碼轉移碼，輸入到這裡。</p>
+        <input className="note-input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="例如 ABCD 2345" autoCapitalize="characters" />
+        <button className="btn primary" disabled={claiming || code.replace(/\s/g, '').length < 8} onClick={claim}>{claiming ? '接回中…' : '接回'}</button>
+      </details>
 
       {trips === null ? (
         <p className="muted">載入中…</p>
