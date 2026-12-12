@@ -26,6 +26,17 @@ document.addEventListener('visibilitychange', () => {
 void updateSW
 
 applyFontSize()
+
+/** 沒網路時在畫面上方提示：顯示的是最後一次讀到的內容 */
+function OfflineBar() {
+  const [off, setOff] = React.useState(!navigator.onLine)
+  React.useEffect(() => {
+    const on = () => setOff(false), offl = () => setOff(true)
+    addEventListener('online', on); addEventListener('offline', offl)
+    return () => { removeEventListener('online', on); removeEventListener('offline', offl) }
+  }, [])
+  return off ? <div className="offline-bar">目前離線，顯示的是最後一次載入的內容；修改會失敗</div> : null
+}
 import Flights from './pages/Flights'
 import Phrases from './pages/Phrases'
 import Notes from './pages/Notes'
@@ -49,6 +60,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
       <div className="safe-top" />
+      <OfflineBar />
       <Routes>
         <Route path="/" element={<Entry />} />
         <Route path="/privacy" element={<Privacy />} />

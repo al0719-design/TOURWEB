@@ -266,3 +266,4 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .pop-actions { display: flex; gap: 12px; margin-top: 6px; }
 .pop-actions a { font-weight: 600; }
 .map-go { width: auto; padding: 0 12px; display: flex; align-items: center; text-decoration: none; font-size: .85rem; }
+.offline-bar { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); z-index: 1000; background: #374151; color: #fff; font-size: .8rem; text-align: center; padding: 4px 8px; }

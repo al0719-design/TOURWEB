@@ -14,6 +14,8 @@ const TYPES: [string, string][] = [
   ['flight', '✈️ 機票'], ['train', '🚄 車票'], ['ticket', '🎟️ 門票'], ['reservation', '🍽️ 訂位'],
   ['insurance', '🛡️ 保險'], ['id_copy', '🪪 證件影本'], ['other', '📄 其他'],
 ]
+const DOC_CACHE = 'tourweb-docs'
+const offlineKey = (path: string) => `https://offline.tourweb/${path}`
 const label = (t: string) => TYPES.find(([k]) => k === t)?.[1] ?? '📄 其他'
 
 /** 票券與文件：手動新增，附照片或 PDF；點開可全螢幕顯示 QR Code */
@@ -33,13 +35,29 @@ export default function Docs() {
       supabase.from('itinerary_items').select('id, day, title').eq('trip_id', tripId).order('day').order('sort_order'),
     ])
     setDocs((data ?? []) as Doc[]); setItems(it ?? [])
+    if (data) saveOffline(data as Doc[])
   }
   useEffect(() => { load() }, [tripId])
 
+  // 票券檔案下載一份存在手機，沒訊號時也打得開
+  async function saveOffline(list: Doc[]) {
+    if (!('caches' in window) || !navigator.onLine) return
+    const c = await caches.open(DOC_CACHE)
+    for (const d of list) {
+      if (!d.file_path || await c.match(offlineKey(d.file_path))) continue
+      const { data } = await supabase.storage.from('docs').download(d.file_path)
+      if (data) await c.put(offlineKey(d.file_path), new Response(data, { headers: { 'Content-Type': data.type } }))
+    }
+  }
+
   async function open(d: Doc) {
     if (!d.file_path) return setEdit(d)
+    const isPdf = d.file_path.endsWith('.pdf')
+    const hit = 'caches' in window ? await (await caches.open(DOC_CACHE)).match(offlineKey(d.file_path)) : undefined
+    if (hit) return setView({ doc: d, url: URL.createObjectURL(await hit.blob()), isPdf })
     const { data } = await supabase.storage.from('docs').createSignedUrl(d.file_path, 600)
-    if (data) setView({ doc: d, url: data.signedUrl, isPdf: d.file_path.endsWith('.pdf') })
+    if (data) setView({ doc: d, url: data.signedUrl, isPdf })
+    else alert('目前沒有網路，這張票券還沒存到手機。下次有網路時打開票券頁就會自動存下來。')
   }
 
   async function save() {
@@ -79,6 +97,7 @@ export default function Docs() {
     <div className="page">
       <header className="topbar"><Link to={`/trip/${tripId}`} className="back">‹ 主畫面</Link><h1>票券與文件</h1></header>
       {canEdit && <button className="btn primary big" onClick={() => { setFile(null); setEdit({ doc_type: 'ticket' }) }}>＋ 新增票券</button>}
+      {!!docs?.some((d) => d.file_path) && <p className="muted small">有附檔的票券會自動存一份在這支手機，沒訊號也打得開。</p>}
       {docs?.length === 0 && <p className="muted empty">還沒有票券。可以拍照或上傳 PDF（例如 JR 車票、門票 QR Code、保險單）。</p>}
 
       {groups.map(([k, list]) => list.length > 0 && (
