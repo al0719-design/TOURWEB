@@ -15,6 +15,7 @@ export default defineConfig({
       // 離線：讀取過的資料、地圖圖磚、相簿縮圖都留在手機上，沒訊號時顯示最後一次的內容
       workbox: {
         navigateFallback: '/index.html',
+        importScripts: ['push-sw.js'],
         runtimeCaching: [
           {
             urlPattern: ({ url, request }) => url.hostname.endsWith('.supabase.co') && url.pathname.startsWith('/rest/v1/') && request.method === 'GET',

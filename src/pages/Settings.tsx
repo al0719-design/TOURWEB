@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useTrip } from '../lib/useTrip'
+import PushSettings from '../components/PushSettings'
 import { cancelTransfer, forgetLocalSession, startTransfer, transferStatus } from '../lib/transfer'
 import { applyFontSize, FONT_SIZES, getFontSize } from '../lib/fontSize'
 
@@ -130,6 +131,8 @@ export default function Settings() {
         <span className="ns-main"><strong>緊急資訊</strong><span className="muted small">報警、駐外館處、旅平險電話，行李與班機出狀況的錦囊</span></span>
       </Link>
 
+      <PushSettings tripId={tripId!} />
+
       <section className="card">
         <h3>換手機／換到主畫面 App</h3>
         <p className="muted small">在舊的這邊產生轉移碼，到新手機（或主畫面 App）的首頁輸入，就能接回同一個身分和所有旅行。10 分鐘內有效、只能用一次。</p>
@@ -167,7 +170,7 @@ export default function Settings() {
       </section>
 
       <section className="card muted small">
-        即將加入：時間提醒、離線下載、AI 額度、必辦事項範本、匯出資料。
+        即將加入：AI 額度、必辦事項範本、匯出資料。
       </section>
 
       <Link to="/?list=1" className="btn big">切換旅行</Link>

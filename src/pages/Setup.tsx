@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { enablePush, pushBlocker } from '../lib/push'
 
 const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent)
 const isStandalone =
@@ -18,9 +19,9 @@ const steps: Step[] = [
   {
     key: 'notify', title: '通知',
     why: !('Notification' in window)
-      ? (isIos ? 'iPhone 只有從主畫面圖示開啟時才能開通知。請先加入主畫面，再從圖示開啟後到「設定 → 權限狀態」補開。' : '這個瀏覽器不支援通知。')
-      : '出發前提醒填入境申報、預辦登機、退稅。',
-    ask: 'Notification' in window ? () => Notification.requestPermission() : undefined,
+      ? (isIos ? 'iPhone 只有從主畫面圖示開啟時才能開通知。請先加入主畫面，再從圖示開啟後到「設定 → 通知提醒」開啟。' : '這個瀏覽器不支援通知。')
+      : '提醒填入境申報、預辦登機、退稅、班機起飛、訂位時間。',
+    ask: pushBlocker() ? undefined : () => enablePush().catch((e) => alert(e.message)),
   },
   {
     key: 'geo', title: '定位', why: '打卡、附近推薦、導航從目前位置出發。',
@@ -31,7 +32,7 @@ const steps: Step[] = [
     ask: () => navigator.mediaDevices.getUserMedia({ video: true }).then((s) => s.getTracks().forEach((t) => t.stop())),
   },
   {
-    key: 'mic', title: '麥克風', why: '語音翻譯（旅行後開放）。',
+    key: 'mic', title: '麥克風', why: '語音翻譯（按住說話，錄音不存檔）。',
     ask: () => navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => s.getTracks().forEach((t) => t.stop())),
   },
 ]
