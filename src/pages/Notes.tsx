@@ -9,7 +9,7 @@ interface Section { id: string; kind: string; title: string; sort_order: number 
 const ICON: Record<string, string> = { packing: '🧳', checklist: '☑️', ideas: '💡', diary: '📔', album: '🖼️', custom: '📝' }
 const DESC: Record<string, string> = {
   packing: '分類打包、去程回程分開勾', checklist: '出發前要辦的事', ideas: '臨時想到的點子、想去的店',
-  diary: '每天一篇，預設只有自己看得到', album: 'Google 雲端相簿（建置中）', custom: '',
+  diary: '每天一篇，預設只有自己看得到', album: '大家的照片集中存到 Google 雲端', custom: '',
 }
 
 /** 備忘錄首頁：列出各區塊與完成進度 */
@@ -42,7 +42,7 @@ export default function Notes() {
     <div className="page">
       <header className="topbar"><Link to={`/trip/${tripId}`} className="back">‹ 主畫面</Link><h1>備忘錄</h1></header>
       {sections.map((s) => {
-        const to = s.kind === 'diary' ? `/trip/${tripId}/notes/diary/${diaryDay ?? ''}` : `/trip/${tripId}/notes/${s.id}`
+        const to = s.kind === 'diary' ? `/trip/${tripId}/notes/diary/${diaryDay ?? ''}` : s.kind === 'album' ? `/trip/${tripId}/notes/album` : `/trip/${tripId}/notes/${s.id}`
         const pr = progress[s.id]
         const body = (
           <>
@@ -55,9 +55,7 @@ export default function Notes() {
             {pr && s.kind === 'ideas' && <span className="ns-count">{pr[1]}</span>}
           </>
         )
-        return s.kind === 'album'
-          ? <div key={s.id} className="card note-sec disabled">{body}</div>
-          : <Link key={s.id} to={to} className="card note-sec">{body}</Link>
+        return <Link key={s.id} to={to} className="card note-sec">{body}</Link>
       })}
     </div>
   )

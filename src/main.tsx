@@ -35,6 +35,7 @@ import Docs from './pages/Docs'
 import Guides from './pages/Guides'
 import Checkin from './pages/Checkin'
 import Emergency from './pages/Emergency'
+import Album from './pages/Album'
 
 // 尚未完成的頁面先用「建置中」頁面佔位，路徑與規格文件一致
 const pending: [string, string][] = [
@@ -73,6 +74,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/trip/:tripId/emergency" element={<Emergency />} />
         <Route path="/trip/:tripId/notes" element={<Notes />} />
         <Route path="/trip/:tripId/notes/diary/:date?" element={<Diary />} />
+        <Route path="/trip/:tripId/notes/album" element={<Album />} />
         <Route path="/trip/:tripId/notes/:sectionId" element={<NoteSection />} />
         {pending.map(([p, title]) => (
           <Route key={p} path={`/trip/:tripId/${p}`} element={<ComingSoon title={title} />} />

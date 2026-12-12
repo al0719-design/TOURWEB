@@ -241,3 +241,12 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .xfer-code { font-size: 2rem; font-weight: 700; letter-spacing: .12em; text-align: center; padding: 12px; background: var(--bg); border-radius: 12px; margin: 8px 0; font-family: ui-monospace, Menlo, monospace; }
 .xfer summary { cursor: pointer; }
 .xfer .note-input { margin-top: 8px; letter-spacing: .1em; }
+
+/* 相簿 */
+.upload-btn { display: block; text-align: center; cursor: pointer; }
+.thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 8px; }
+.thumb { aspect-ratio: 1; border: none; padding: 0; background: var(--line); border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.photo-view { background: #000; color: #fff; }
+.photo-view img { max-width: 100%; max-height: 72vh; object-fit: contain; }
+.linkish { border: none; background: none; color: var(--main); padding: 0; font: inherit; text-decoration: underline; }
