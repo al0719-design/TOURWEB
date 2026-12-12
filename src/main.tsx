@@ -36,6 +36,7 @@ import Guides from './pages/Guides'
 import Checkin from './pages/Checkin'
 import Emergency from './pages/Emergency'
 import Album from './pages/Album'
+import Privacy from './pages/Privacy'
 
 // 尚未完成的頁面先用「建置中」頁面佔位，路徑與規格文件一致
 const pending: [string, string][] = [
@@ -50,6 +51,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <div className="safe-top" />
       <Routes>
         <Route path="/" element={<Entry />} />
+        <Route path="/privacy" element={<Privacy />} />
         <Route path="/create" element={<CreateTrip />} />
         <Route path="/join" element={<JoinTrip />} />
         <Route path="/join/waiting" element={<Waiting />} />
