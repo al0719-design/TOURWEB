@@ -6,10 +6,11 @@ import { todayIso } from '../lib/util'
 
 interface Section { id: string; kind: string; title: string; sort_order: number }
 
-const ICON: Record<string, string> = { packing: '🧳', checklist: '☑️', ideas: '💡', diary: '📔', album: '🖼️', custom: '📝' }
+const ICON: Record<string, string> = { packing: '🧳', checklist: '☑️', ideas: '💡', diary: '📔', album: '🖼️', shopping: '🛍️', coupons: '🎫', custom: '📝' }
 const DESC: Record<string, string> = {
   packing: '分類打包、去程回程分開勾', checklist: '出發前要辦的事', ideas: '臨時想到的點子、想去的店',
-  diary: '每天一篇，預設只有自己看得到', album: '大家的照片集中存到 Google 雲端', custom: '',
+  diary: '每天一篇，預設只有自己看得到', album: '大家的照片集中存到 Google 雲端',
+  shopping: '想買的東西，附照片、數量、備註', coupons: '優惠券截圖、折扣碼、期限', custom: '',
 }
 
 /** 備忘錄首頁：列出各區塊與完成進度 */
@@ -51,7 +52,7 @@ export default function Notes() {
               <strong>{s.title}</strong>
               <span className="muted small">{DESC[s.kind]}</span>
             </span>
-            {pr && (s.kind === 'packing' || s.kind === 'checklist') && <span className="ns-count">{pr[0]}/{pr[1]}</span>}
+            {pr && ['packing', 'checklist', 'shopping', 'coupons'].includes(s.kind) && <span className="ns-count">{pr[0]}/{pr[1]}</span>}
             {pr && s.kind === 'ideas' && <span className="ns-count">{pr[1]}</span>}
           </>
         )

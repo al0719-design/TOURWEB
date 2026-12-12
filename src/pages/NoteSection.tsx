@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useTrip } from '../lib/useTrip'
 import Sheet from '../components/Sheet'
+import ShopCoupons from './ShopCoupons'
 
 interface Item {
   id: string; body: string; category: string | null; leg: string | null; checked: boolean
@@ -95,6 +96,8 @@ export default function NoteSection() {
   )
 
   const done = items?.filter(isChecked).length ?? 0
+
+  if (kind === 'shopping' || kind === 'coupons') return <ShopCoupons kind={kind} sectionId={sectionId!} title={title} />
 
   return (
     <div className="page">
