@@ -27,13 +27,16 @@ void updateSW
 
 applyFontSize()
 import Flights from './pages/Flights'
+import Phrases from './pages/Phrases'
+import Notes from './pages/Notes'
+import NoteSection from './pages/NoteSection'
+import Diary from './pages/Diary'
 
 // 尚未完成的頁面先用「建置中」頁面佔位，路徑與規格文件一致
 const pending: [string, string][] = [
   ['map', '地圖'],
 
-  ['docs', '票券與文件'], ['phrases', '常用語句'], ['notes', '備忘錄'],
-  ['notes/:sectionId', '備忘區塊'], ['notes/diary/:date', '日記'],
+  ['docs', '票券與文件'],
   ['guides', '旅遊資料'], ['guides/:itemId', '旅遊資料'], ['ai', 'AI'],
 ]
 
@@ -59,6 +62,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/trip/:tripId/settings" element={<Settings />} />
         <Route path="/trip/:tripId/settings/inbox" element={<Inbox />} />
         <Route path="/trip/:tripId/itinerary/:itemId" element={<Itinerary />} />
+        <Route path="/trip/:tripId/phrases" element={<Phrases />} />
+        <Route path="/trip/:tripId/notes" element={<Notes />} />
+        <Route path="/trip/:tripId/notes/diary/:date?" element={<Diary />} />
+        <Route path="/trip/:tripId/notes/:sectionId" element={<NoteSection />} />
         {pending.map(([p, title]) => (
           <Route key={p} path={`/trip/:tripId/${p}`} element={<ComingSoon title={title} />} />
         ))}
