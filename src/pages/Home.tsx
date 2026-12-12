@@ -165,7 +165,7 @@ export default function Home() {
         <div className="quick">
           <Link to={`/trip/${tripId}/translate?camera=1`}>📷 拍菜單</Link>
           <Link to={`/trip/${tripId}/expenses/new`}>$ 記一筆</Link>
-          <Link to={`/trip/${tripId}/notes`}>📍 打卡</Link>
+          <Link to={`/trip/${tripId}/checkin`}>📍 打卡</Link>
         </div>
       )}
     </div>
