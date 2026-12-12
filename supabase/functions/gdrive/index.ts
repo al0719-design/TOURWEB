@@ -99,6 +99,11 @@ async function callback(url: URL) {
   })
   const tok = await res.json()
   if (!res.ok || !tok.refresh_token) return back(s.trip_id, '授權失敗：' + (tok.error_description ?? tok.error ?? '沒有取得長期授權'))
+  // Google 的授權畫面可以只勾部分權限；沒勾到雲端硬碟就請使用者重來
+  if (!String(tok.scope ?? '').includes('drive.file')) {
+    await fetch(`https://oauth2.googleapis.com/revoke?token=${tok.refresh_token}`, { method: 'POST' }).catch(() => {})
+    return back(s.trip_id, '授權時沒有勾選 Google 雲端硬碟的權限。請再按一次「連結 Google 雲端」，在授權畫面把「查看、編輯、建立及刪除…Google 雲端硬碟檔案」那一項打勾後再按繼續。')
+  }
   let email: string | null = null
   try { email = JSON.parse(atob(tok.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email ?? null } catch { /* 沒有 email 也沒關係 */ }
 
