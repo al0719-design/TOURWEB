@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import MenuScanner from '../components/MenuScanner'
+import VoiceTranslator from '../components/VoiceTranslator'
 
 const TAB_KEY = 'tourweb.translateTab'
 
@@ -9,7 +10,8 @@ export default function Translate() {
   const { tripId } = useParams()
   const [params] = useSearchParams()
   const camera = params.get('camera') === '1'
-  const [tab, setTab] = useState<'menu' | 'voice'>(camera ? 'menu' : ((localStorage.getItem(TAB_KEY) as 'menu' | 'voice') ?? 'menu'))
+  const fromPath = location.pathname.endsWith('/voice') ? 'voice' : location.pathname.endsWith('/menu') ? 'menu' : null
+  const [tab, setTab] = useState<'menu' | 'voice'>(camera ? 'menu' : fromPath ?? ((localStorage.getItem(TAB_KEY) as 'menu' | 'voice') ?? 'menu'))
   const pick = (t: 'menu' | 'voice') => { setTab(t); localStorage.setItem(TAB_KEY, t) }
 
   return (
@@ -20,7 +22,7 @@ export default function Translate() {
         <button className={tab === 'voice' ? 'on' : ''} onClick={() => pick('voice')}>語音</button>
       </div>
       {tab === 'menu' ? <MenuScanner tripId={tripId!} autoOpen={camera} />
-        : <div className="card muted">語音翻譯會在旅行後開放。</div>}
+        : <VoiceTranslator tripId={tripId!} />}
     </div>
   )
 }

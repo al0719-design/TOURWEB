@@ -267,3 +267,11 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .pop-actions a { font-weight: 600; }
 .map-go { width: auto; padding: 0 12px; display: flex; align-items: center; text-decoration: none; font-size: .85rem; }
 .offline-bar { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); z-index: 1000; background: #374151; color: #fff; font-size: .8rem; text-align: center; padding: 4px 8px; }
+
+/* 語音翻譯 */
+.talk-btn { display: block; width: 168px; height: 168px; margin: 20px auto 8px; border-radius: 50%; border: none; background: var(--main); color: #fff; font-size: 1.15rem; font-weight: 700; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; transition: box-shadow .08s, background .15s; }
+.talk-btn.rec { background: #e74c3c; }
+.talk-btn.busy { background: var(--muted); }
+.center { text-align: center; }
+.voice-res { position: relative; }
+.vr-tr { font-size: 1.25rem; font-weight: 600; margin: 4px 0; line-height: 1.5; }
