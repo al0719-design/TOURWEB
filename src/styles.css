@@ -181,3 +181,4 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .maybe { font-size: .75rem; background: #fff1c2; color: #7a5b00; border-radius: 6px; padding: 1px 6px; margin-right: 6px; font-weight: 400; }
 .flag { font-size: .7rem; background: var(--main-soft); color: var(--main); border-radius: 6px; padding: 1px 6px; margin-left: 6px; font-weight: 400; vertical-align: middle; }
 .overlay-img { width: 100%; border-radius: 12px; margin-bottom: 12px; }
+.mi-no { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--main); color: #fff; font-size: .75rem; margin-right: 8px; vertical-align: middle; }

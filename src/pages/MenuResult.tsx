@@ -29,30 +29,49 @@ export default function MenuResult() {
   }
   useEffect(() => { load() }, [scanId])
 
-  // 對照圖：原圖上在每個品項位置疊中文名與價格
+  // 對照圖：原圖上在每個品項位置標號碼，圖片下方附號碼對照表（直式、密集的菜單也不會重疊）
   useEffect(() => {
     if (!img || !scan?.items || !canvas.current) return
     const im = new Image()
     im.onload = () => {
+      const items = scan.items!
       const c = canvas.current!
-      c.width = im.width; c.height = im.height
+      const W = im.width
+      const fs = Math.max(18, Math.round(W / 34))   // 對照表字級
+      const r = Math.max(14, Math.round(W / 60))    // 號碼圓圈半徑
+      const lineH = fs * 1.6
+      const cols = W > 900 ? 2 : 1
+      const legendH = Math.ceil(items.length / cols) * lineH + fs * 1.2
+      c.width = W; c.height = im.height + legendH
       const g = c.getContext('2d')!
       g.drawImage(im, 0, 0)
-      const fs = Math.max(16, Math.round(im.width / 40))
-      g.font = `bold ${fs}px -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`
-      g.textBaseline = 'top'
-      for (const it of scan.items!) {
-        if (!it.box || it.box.length !== 4) continue
-        const [y0, x0, y1] = it.box
-        const x = (x0 / 1000) * im.width, y = (y0 / 1000) * im.height, h = ((y1 - y0) / 1000) * im.height
-        const label = `${it.zh}${it.price != null ? ` ¥${it.price}` : ''}`
-        const w = g.measureText(label).width + fs * 0.6
-        const ly = Math.max(0, y + h / 2 - fs * 0.7)
-        g.fillStyle = 'rgba(31,111,139,0.88)'
-        g.fillRect(x, ly, w, fs * 1.4)
-        g.fillStyle = '#fff'
-        g.fillText(label, x + fs * 0.3, ly + fs * 0.2)
-      }
+      const font = (px: number) => `bold ${px}px -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`
+
+      // 圖上的號碼
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(Math.round(r * 1.1))
+      items.forEach((it, i) => {
+        if (!it.box || it.box.length !== 4) return
+        const [y0, x0, , x1] = it.box
+        const cx = ((x0 + x1) / 2 / 1000) * W
+        const cy = Math.max(r, (y0 / 1000) * im.height - r * 0.2)
+        g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2)
+        g.fillStyle = 'rgba(31,111,139,0.92)'; g.fill()
+        g.lineWidth = Math.max(2, r / 6); g.strokeStyle = '#fff'; g.stroke()
+        g.fillStyle = '#fff'; g.fillText(String(i + 1), cx, cy + 1)
+      })
+
+      // 下方對照表
+      g.fillStyle = '#ffffff'; g.fillRect(0, im.height, W, legendH)
+      g.textAlign = 'left'; g.textBaseline = 'top'; g.font = font(fs)
+      const colW = W / cols
+      items.forEach((it, i) => {
+        const x = (i % cols) * colW + fs * 0.6
+        const y = im.height + fs * 0.6 + Math.floor(i / cols) * lineH
+        const price = it.price != null ? `¥${it.price.toLocaleString()}` : it.price_text || '未標價'
+        let label = `${i + 1}. ${it.zh}  ${price}`
+        while (g.measureText(label).width > colW - fs && label.length > 4) label = label.slice(0, -2) + '…'
+        g.fillStyle = '#1d2329'; g.fillText(label, x, y)
+      })
       c.toBlob((b) => setOverlay(b), 'image/jpeg', 0.9)
     }
     im.src = img
@@ -119,7 +138,7 @@ export default function MenuResult() {
       <canvas ref={canvas} className="overlay-img" style={{ display: view === 'overlay' ? 'block' : 'none' }} />
       {view === 'list' && items.map((it, i) => (
         <div key={i} className={`card menu-item ${it.confidence === '低' ? 'low' : ''}`}>
-          <div className="mi-zh">{it.confidence === '低' && <span className="maybe">可能是</span>}{it.zh}
+          <div className="mi-zh"><span className="mi-no">{i + 1}</span>{it.confidence === '低' && <span className="maybe">可能是</span>}{it.zh}
             {it.flags?.map((f) => <span key={f} className="flag">{f}</span>)}</div>
           <div className="mi-ja">{it.ja}</div>
           <div className="mi-price">
