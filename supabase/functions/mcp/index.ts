@@ -62,8 +62,8 @@ async function resolveTrip(tx: Tx, tripId?: string) {
 const pick = (o: Record<string, unknown>, keys: string[]) =>
   Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]))
 
-const ITEM_FIELDS = ['day', 'start_time', 'title', 'category', 'is_scheduled', 'place_name', 'address', 'note', 'sort_order', 'done']
-const LODGING_FIELDS = ['name', 'address', 'check_in', 'check_out', 'booking_ref']
+const ITEM_FIELDS = ['day', 'start_time', 'title', 'category', 'is_scheduled', 'place_name', 'address', 'lat', 'lng', 'note', 'sort_order', 'done']
+const LODGING_FIELDS = ['name', 'address', 'lat', 'lng', 'check_in', 'check_out', 'booking_ref']
 const FLIGHT_FIELDS = ['direction', 'airline', 'flight_no', 'dep_airport', 'dep_terminal', 'dep_tz', 'arr_airport',
   'arr_terminal', 'arr_tz', 'checkin_hours', 'checkin_url', 'booking_ref']
 
@@ -77,6 +77,8 @@ const itemSchema = {
     is_scheduled: { type: 'boolean', description: '已排定時間的訂位、車票、班機等' },
     place_name: { type: ['string', 'null'], description: '導航用地點名稱，盡量寫完整店名或分店' },
     address: { type: ['string', 'null'] },
+    lat: { type: ['number', 'null'], description: '緯度（只在確定時填，不確定就省略，網站會用地址自動定位）' },
+    lng: { type: ['number', 'null'], description: '經度' },
     note: { type: ['string', 'null'] },
     sort_order: { type: 'integer' },
   },
@@ -125,6 +127,7 @@ const TOOLS = [
       type: 'object', required: ['name', 'check_in', 'check_out'],
       properties: {
         ...tripIdProp, id: { type: 'string' }, name: { type: 'string' }, address: { type: 'string' },
+        lat: { type: 'number', description: '緯度（確定時才填）' }, lng: { type: 'number', description: '經度' },
         check_in: { type: 'string', description: 'YYYY-MM-DD' }, check_out: { type: 'string', description: 'YYYY-MM-DD' }, booking_ref: { type: 'string' },
       },
     },
@@ -189,6 +192,7 @@ async function callTool(uid: string, name: string, a: any) {
       case 'update_itinerary_item': {
         const changes = pick(a.changes ?? {}, ITEM_FIELDS)
         if (!Object.keys(changes).length) throw new Error('沒有要修改的欄位')
+        if (('place_name' in changes || 'address' in changes) && !('lat' in changes)) Object.assign(changes, { lat: null, lng: null })
         const r = await tx`update itinerary_items set ${tx(changes)}, updated_at = now() where id = ${a.id} returning id, day, start_time, title`
         if (!r.length) throw new Error('找不到這筆行程，或你沒有編輯權限／旅行已結束')
         return r[0]
@@ -213,6 +217,7 @@ async function callTool(uid: string, name: string, a: any) {
         const t = await resolveTrip(tx, a.trip_id)
         const l = { ...pick(a, LODGING_FIELDS), trip_id: t.id }
         if (a.id) {
+          if (('name' in l || 'address' in l) && !('lat' in l)) Object.assign(l, { lat: null, lng: null })
           const r = await tx`update lodgings set ${tx(l)} where id = ${a.id} returning id, name`
           if (!r.length) throw new Error('找不到這間飯店，或你沒有編輯權限')
           return r[0]

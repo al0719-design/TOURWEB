@@ -57,6 +57,9 @@ export default function Itinerary() {
       start_time: draft.start_time || null, category: draft.category ?? 'spot',
       is_scheduled: !!draft.is_scheduled, place_name: draft.place_name || null,
       address: draft.address || null, note: draft.note || null,
+      // 換了地點就清掉舊座標，地圖會重新定位
+      ...(draft.id && (draft.place_name !== items.find((i) => i.id === draft.id)?.place_name
+        || draft.address !== items.find((i) => i.id === draft.id)?.address) ? { lat: null, lng: null } : {}),
       sort_order: draft.sort_order ?? byDay(draft.day).length,
     }
     const { error } = draft.id
