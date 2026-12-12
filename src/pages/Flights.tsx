@@ -29,7 +29,16 @@ interface Lodging {
   check_in: string
   check_out: string
   booking_ref: string | null
+  phone?: string | null
+  check_in_time?: string | null
+  check_out_time?: string | null
+  note?: string | null
+  lat?: number | null
+  lng?: number | null
 }
+
+/** time 欄位 '15:00:00' → '15:00' */
+const hm = (t?: string | null) => (t ? t.slice(0, 5) : '')
 
 const TZ: [string, string][] = [['Asia/Taipei', '台灣時間'], ['Asia/Tokyo', '日本時間']]
 const airportNav = (code: string, terminal: string | null) =>
@@ -91,7 +100,14 @@ export default function Flights() {
   async function saveLodging() {
     if (!lDraft?.name || !lDraft.check_in || !lDraft.check_out) return setError('請填飯店名稱與入住、退房日期')
     const { id, ...rest } = lDraft
-    const row = { ...rest, trip_id: tripId }
+    const old = lodgings.find((l) => l.id === id)
+    const row = {
+      ...rest, trip_id: tripId,
+      phone: rest.phone?.trim() || null, note: rest.note?.trim() || null,
+      check_in_time: rest.check_in_time || null, check_out_time: rest.check_out_time || null,
+      // 換了飯店或地址就清掉舊座標，地圖會重新定位
+      ...(old && (old.name !== rest.name || old.address !== rest.address) ? { lat: null, lng: null } : {}),
+    }
     const { error } = id
       ? await supabase.from('lodgings').update(row).eq('id', id)
       : await supabase.from('lodgings').insert(row)
@@ -142,9 +158,13 @@ export default function Flights() {
           <a href={navUrl({ place_name: l.name, address: l.address })} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
             <strong>🏨 {l.name} ↗</strong>
           </a>
-          <div className="muted">{fmtDay(l.check_in)} 入住 → {fmtDay(l.check_out)} 退房</div>
+          <div className="muted">
+            {fmtDay(l.check_in)} {hm(l.check_in_time) ? hm(l.check_in_time) + ' 後' : ''}入住 → {fmtDay(l.check_out)} {hm(l.check_out_time) ? hm(l.check_out_time) + ' 前' : ''}退房
+          </div>
           {l.address && <small className="muted">{l.address}</small>}
+          {l.phone && <a className="hotel-tel" href={`tel:${l.phone.replace(/[^\d+]/g, '')}`} onClick={(e) => e.stopPropagation()}>📞 {l.phone}</a>}
           {l.booking_ref && <small className="muted">訂房編號 {l.booking_ref}</small>}
+          {l.note && <small className="pre">{l.note}</small>}
         </div>
       ))}
       {canEdit && (
@@ -214,8 +234,18 @@ export default function Flights() {
             <label className="field"><span>退房</span>
               <input type="date" value={lDraft.check_out} onChange={(e) => setLDraft({ ...lDraft, check_out: e.target.value })} /></label>
           </div>
+          <div className="row2">
+            <label className="field"><span>入住時間（幾點後）</span>
+              <input type="time" value={hm(lDraft.check_in_time)} onChange={(e) => setLDraft({ ...lDraft, check_in_time: e.target.value })} /></label>
+            <label className="field"><span>退房時間（幾點前）</span>
+              <input type="time" value={hm(lDraft.check_out_time)} onChange={(e) => setLDraft({ ...lDraft, check_out_time: e.target.value })} /></label>
+          </div>
+          <label className="field"><span>電話</span>
+            <input type="tel" inputMode="tel" value={lDraft.phone ?? ''} placeholder="例如 +81-92-000-0000" onChange={(e) => setLDraft({ ...lDraft, phone: e.target.value })} /></label>
           <label className="field"><span>訂房編號</span>
             <input value={lDraft.booking_ref ?? ''} onChange={(e) => setLDraft({ ...lDraft, booking_ref: e.target.value })} /></label>
+          <label className="field"><span>備註（早餐時間、寄放行李、溫泉開放時間等）</span>
+            <textarea className="note-input" rows={2} value={lDraft.note ?? ''} onChange={(e) => setLDraft({ ...lDraft, note: e.target.value })} /></label>
           {error && <p className="error">{error}</p>}
           <button className="btn primary big" onClick={saveLodging}>儲存</button>
           {lDraft.id && <button className="btn ghost danger" onClick={() => remove('lodgings', lDraft.id)}>刪除飯店</button>}

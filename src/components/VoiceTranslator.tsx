@@ -2,15 +2,11 @@ import { useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { WavRecorder } from '../lib/wavRecorder'
 import { quotaResetLabel } from '../lib/image'
+import { speak } from '../lib/speak'
 
 interface Result { source: 'zh' | 'ja'; transcript: string; translation: string; romaji: string; note: string; model?: string }
 type Mode = 'zh2ja' | 'ja2zh'
 
-function speak(text: string, lang: string) {
-  const u = new SpeechSynthesisUtterance(text)
-  u.lang = lang; u.rate = 0.95
-  speechSynthesis.cancel(); speechSynthesis.speak(u)
-}
 
 /** 語音翻譯：按住說話，放開送出；結果只在這次畫面上，不存錄音也不存紀錄 */
 export default function VoiceTranslator({ tripId }: { tripId: string }) {
@@ -85,7 +81,7 @@ export default function VoiceTranslator({ tripId }: { tripId: string }) {
       >
         {state === 'rec' ? '放開送出' : state === 'busy' ? '翻譯中…' : '按住說話'}
       </button>
-      <p className="muted small center">錄音只用來翻譯，不會存檔。最長 60 秒。</p>
+      <p className="muted small center">錄音只用來翻譯，不會存檔。最長 60 秒。🔊 沒聲音請關掉 iPhone 靜音模式。</p>
       {error && <p className="error">{error}</p>}
 
       {results.map((r, i) => (

@@ -4,17 +4,10 @@ import { supabase } from '../lib/supabase'
 import { useTrip } from '../lib/useTrip'
 import { DEFAULT_PHRASES } from '../lib/defaultPhrases'
 import Sheet from '../components/Sheet'
+import { hasVoice, speak } from '../lib/speak'
 
 interface Phrase { id: string; category: string | null; zh: string; ja: string; romaji: string | null; sort_order: number }
 
-/** 用手機內建的日文語音唸出 */
-function speak(text: string) {
-  const u = new SpeechSynthesisUtterance(text)
-  u.lang = 'ja-JP'
-  u.rate = 0.9
-  speechSynthesis.cancel()
-  speechSynthesis.speak(u)
-}
 
 /** 常用語句：長條卡（中文／日文／羅馬拼音），點開全螢幕給店員看、可播放發音、可手動新增與調整順序 */
 export default function Phrases() {
@@ -68,6 +61,7 @@ export default function Phrases() {
         {canEdit && <button className="btn small push-right" onClick={() => setSorting(!sorting)}>{sorting ? '完成' : '排序'}</button>}
       </header>
       {canEdit && !sorting && <button className="btn primary big" onClick={() => setEdit({})}>＋ 新增語句</button>}
+      <p className="muted small">🔊 沒有聲音？iPhone 請先關掉<strong>靜音模式</strong>（側邊開關或控制中心的鈴鐺），並把音量調大。{!hasVoice('ja-JP') && ' 這支手機沒有日文語音，請到「設定 → 輔助使用 → 朗讀內容 → 聲音 → 日文」下載。'}</p>
 
       {list?.map((p, i) => (
         <div key={p.id} className="card phrase">

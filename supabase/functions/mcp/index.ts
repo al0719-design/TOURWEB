@@ -63,7 +63,7 @@ const pick = (o: Record<string, unknown>, keys: string[]) =>
   Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]))
 
 const ITEM_FIELDS = ['day', 'start_time', 'title', 'category', 'is_scheduled', 'place_name', 'address', 'lat', 'lng', 'note', 'sort_order', 'done']
-const LODGING_FIELDS = ['name', 'address', 'lat', 'lng', 'check_in', 'check_out', 'booking_ref']
+const LODGING_FIELDS = ['name', 'address', 'lat', 'lng', 'check_in', 'check_out', 'check_in_time', 'check_out_time', 'phone', 'booking_ref', 'note']
 const FLIGHT_FIELDS = ['direction', 'airline', 'flight_no', 'dep_airport', 'dep_terminal', 'dep_tz', 'arr_airport',
   'arr_terminal', 'arr_tz', 'checkin_hours', 'checkin_url', 'booking_ref']
 
@@ -129,6 +129,8 @@ const TOOLS = [
         ...tripIdProp, id: { type: 'string' }, name: { type: 'string' }, address: { type: 'string' },
         lat: { type: 'number', description: '緯度（確定時才填）' }, lng: { type: 'number', description: '經度' },
         check_in: { type: 'string', description: 'YYYY-MM-DD' }, check_out: { type: 'string', description: 'YYYY-MM-DD' }, booking_ref: { type: 'string' },
+        check_in_time: { type: 'string', description: '可入住時間 HH:MM（當地時間）' }, check_out_time: { type: 'string', description: '退房時間 HH:MM' },
+        phone: { type: 'string', description: '飯店電話，含國碼，例如 +81-92-000-0000' }, note: { type: 'string', description: '早餐、寄放行李、溫泉時間等備註' },
       },
     },
   },
@@ -174,7 +176,7 @@ async function callTool(uid: string, name: string, a: any) {
                     to_char(dep_time at time zone dep_tz, 'YYYY-MM-DD"T"HH24:MI') as dep_local, dep_tz,
                     to_char(arr_time at time zone arr_tz, 'YYYY-MM-DD"T"HH24:MI') as arr_local, arr_tz
              from flights where trip_id = ${t.id} order by dep_time`,
-          tx`select id, name, address, check_in, check_out, booking_ref from lodgings where trip_id = ${t.id} order by check_in`,
+          tx`select id, name, address, phone, check_in, check_in_time, check_out, check_out_time, booking_ref, note from lodgings where trip_id = ${t.id} order by check_in`,
           tx`select kind, title, done, to_char(due_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') as due_taiwan_time from trip_tasks where trip_id = ${t.id} order by due_at`,
           tx`select g.title, c.name as category from guide_items g left join guide_categories c on c.id = g.category_id where g.trip_id = ${t.id}`,
         ])

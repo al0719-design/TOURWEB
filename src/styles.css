@@ -306,3 +306,4 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .sv-title { font-size: 1.4rem; font-weight: 700; }
 .sv-memo { font-size: 1.05rem; user-select: text; -webkit-user-select: text; }
 .sv-ja { font-size: 1.2rem; }
+.hotel-tel { display: inline-block; margin: 4px 0; font-weight: 600; text-decoration: none; }
