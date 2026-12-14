@@ -312,3 +312,10 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .receipt-btn { flex: 1; text-align: center; cursor: pointer; }
 .rc-item { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
 .rc-item:last-child { border-bottom: none; }
+.rate { font-style: normal; font-size: .7rem; font-weight: 700; padding: 1px 5px; border-radius: 6px; margin-right: 6px; background: #e8f1f4; color: var(--main); }
+.rate.r8 { background: #fff1e0; color: #b8651b; }
+.rate.r0 { background: #eee; color: #666; }
+.neg { color: #c0392b; }
+.rc-sum { margin-top: 8px; padding-top: 6px; border-top: 2px solid var(--line); font-size: .9rem; }
+.rc-sum > div { display: flex; justify-content: space-between; padding: 3px 0; }
+.rc-total { font-weight: 700; font-size: 1rem; }

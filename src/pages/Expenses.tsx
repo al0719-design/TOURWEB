@@ -18,12 +18,25 @@ interface Member { user_id: string; display_name: string }
 interface Expense {
   id: string; spent_on: string; title: string | null; category: string; amount: number; currency: Cur
   payment_method: string; payer_id: string; tax_free: boolean
-  receipt_path?: string | null; receipt_items?: ReceiptItem[] | null
+  receipt_path?: string | null; receipt_items?: Receipt | ReceiptItem[] | null
   expense_shares: { user_id: string; amount: number }[]
 }
 
 type Cur = 'JPY' | 'TWD'
-interface ReceiptItem { ja: string; zh: string; price: number; qty?: number }
+interface ReceiptItem { ja: string; zh: string; price: number; qty?: number; tax_rate?: number; mark?: string }
+interface TaxRow { rate: number; base: number; tax: number }
+/** 收據辨識結果，存在 expenses.receipt_items（舊資料只有品項陣列） */
+interface Receipt {
+  v: 2; items: ReceiptItem[]
+  tax_mode: 'inclusive' | 'exclusive' | 'none' | 'unknown'; subtotal: number; tax_rows: TaxRow[]; tax_total: number
+  discount: number; dine: '' | 'eat_in' | 'take_out'; time?: string; cash_received?: number; change?: number; store_ja?: string
+}
+const asReceipt = (x: unknown): Receipt | null =>
+  !x ? null : Array.isArray(x)
+    ? { v: 2, items: x as ReceiptItem[], tax_mode: 'unknown', subtotal: 0, tax_rows: [], tax_total: 0, discount: 0, dine: '' }
+    : (x as Receipt)
+const TAX_MODE: Record<string, string> = { inclusive: '內含稅（内税）', exclusive: '外加稅（外税）', none: '免稅／無稅', unknown: '' }
+const rateLabel = (r?: number) => (r === 8 ? '8%' : r === 0 ? '非課稅' : r === 10 ? '10%' : '')
 
 const toB64 = async (b: Blob) => {
   const bytes = new Uint8Array(await b.arrayBuffer())
@@ -189,7 +202,7 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
       ? Object.fromEntries(initial.expense_shares.map((s) => [s.user_id, String(s.amount)])) : null)
   const [error, setError] = useState('')
   const [receiptPath, setReceiptPath] = useState<string | null>(initial?.receipt_path ?? null)
-  const [items, setItems] = useState<ReceiptItem[] | null>(initial?.receipt_items ?? null)
+  const [receipt, setReceipt] = useState<Receipt | null>(asReceipt(initial?.receipt_items))
   const [notes, setNotes] = useState<string[]>([])
   const [scanning, setScanning] = useState(false)
   const [receiptUrl, setReceiptUrl] = useState('')
@@ -210,7 +223,7 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
         if (body?.error === 'quota_exceeded') throw new Error(`今天的免費辨識額度用完了（${quotaResetLabel()} 重置），照片已存，請手動輸入金額。`)
         throw new Error('辨識失敗：' + (body?.error ?? fnErr.message) + '。照片已存，請手動輸入。')
       }
-      const r = data as { total: number; currency: Cur; store_zh: string; store_ja: string; date: string; category: string; payment: string; tax_free: boolean; items: ReceiptItem[]; notes: string[] }
+      const r = data as Omit<Receipt, 'v'> & { total: number; currency: Cur; store_zh: string; store_ja: string; date: string; category: string; payment: string; tax_free: boolean; notes: string[] }
       if (r.total > 0) setAmount(String(Math.round(r.total)))
       setCurrency(r.currency)
       if (CATS.some(([k]) => k === r.category)) setCategory(r.category)
@@ -218,8 +231,19 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
       if (r.store_zh || r.store_ja) setTitle(r.store_zh && r.store_ja && r.store_zh !== r.store_ja ? `${r.store_zh}（${r.store_ja}）` : r.store_zh || r.store_ja)
       if (/^\d{4}-\d{2}-\d{2}$/.test(r.date)) setDay(r.date)
       setTaxFree(r.tax_free)
-      setItems(r.items?.length ? r.items : null)
-      setNotes([...(r.total > 0 ? [] : ['沒讀到總金額，請手動輸入']), ...(r.notes ?? [])])
+      const rc: Receipt = {
+        v: 2, items: r.items ?? [], tax_mode: r.tax_mode, subtotal: r.subtotal, tax_rows: r.tax_rows ?? [], tax_total: r.tax_total,
+        discount: r.discount, dine: r.dine ?? '', time: r.time, cash_received: r.cash_received, change: r.change, store_ja: r.store_ja,
+      }
+      setReceipt(rc)
+      // 自己對一次帳：品項加總 vs 小計、稅率別對象額 vs 合計
+      const warn: string[] = []
+      if (!(r.total > 0)) warn.push('沒讀到總金額，請手動輸入')
+      const itemSum = rc.items.reduce((a, it) => a + (it.price || 0), 0)
+      const ref = rc.subtotal || (rc.tax_mode === 'inclusive' ? r.total + rc.discount : 0)
+      if (rc.items.length && ref && Math.abs(itemSum - ref) > 1 && Math.abs(itemSum - r.total) > 1)
+        warn.push(`品項加總 ¥${itemSum.toLocaleString()} 和小計 ¥${ref.toLocaleString()} 對不起來，可能有品項沒讀到`)
+      setNotes([...warn, ...(r.notes ?? [])])
     } catch (e) {
       setError((e as Error).message)
     } finally { setScanning(false) }
@@ -254,7 +278,7 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
     const row = { trip_id: tripId, amount: total, currency, category, payment_method: pay, title: title || null,
       payer_id: payer, spent_on: day, tax_free: taxFree,
       // 收據欄位只在有收據時送出，資料庫還沒加 receipt_items 欄位時一般記帳也能存
-      ...(receiptPath ? { receipt_path: receiptPath } : {}), ...(items ? { receipt_items: items } : {}) }
+      ...(receiptPath ? { receipt_path: receiptPath } : {}), ...(receipt ? { receipt_items: receipt } : {}) }
     let id = initial?.id
     if (id) {
       const { error } = await supabase.from('expenses').update(row).eq('id', id)
@@ -328,15 +352,34 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
           ))}
           <label className="check"><input type="checkbox" checked={taxFree} onChange={(e) => setTaxFree(e.target.checked)} /> 免稅購物（回程退稅提醒會列出）</label>
         </details>
-        {items && (
+        {receipt && (
           <details className="more" open={!initial}>
-            <summary>收據明細（{items.length} 項）</summary>
-            {items.map((it, i) => (
+            <summary>收據明細（{receipt.items.length} 項{receipt.tax_total ? `，消費稅 ${SYM[currency]}${Math.round(receipt.tax_total).toLocaleString()}` : ''}）</summary>
+            {receipt.items.map((it, i) => (
               <div key={i} className="rc-item">
-                <span><strong>{it.zh}</strong><small className="muted"> {it.ja}{it.qty && it.qty > 1 ? ` ×${it.qty}` : ''}</small></span>
-                <span>{SYM[currency]}{Math.round(it.price).toLocaleString()}</span>
+                <span>
+                  {rateLabel(it.tax_rate) && <em className={`rate r${it.tax_rate}`}>{rateLabel(it.tax_rate)}</em>}
+                  <strong>{it.zh}</strong>
+                  <small className="muted"> {it.ja}{it.mark ? ` ${it.mark}` : ''}{it.qty && it.qty > 1 ? ` ×${it.qty}` : ''}</small>
+                </span>
+                <span className={it.price < 0 ? 'neg' : ''}>{SYM[currency]}{Math.round(it.price).toLocaleString()}</span>
               </div>
             ))}
+            <div className="rc-sum">
+              {receipt.subtotal > 0 && <div><span>小計</span><span>{SYM[currency]}{receipt.subtotal.toLocaleString()}</span></div>}
+              {receipt.tax_rows.map((t, i) => (
+                <div key={i}><span>{t.rate === 0 ? '非課稅' : `${t.rate}% 對象`}</span>
+                  <span>{SYM[currency]}{Math.round(t.base).toLocaleString()}{t.tax ? `（稅 ${SYM[currency]}${Math.round(t.tax).toLocaleString()}）` : ''}</span></div>
+              ))}
+              {receipt.tax_total > 0 && <div><span>消費稅合計</span><span>{SYM[currency]}{Math.round(receipt.tax_total).toLocaleString()}</span></div>}
+              {receipt.discount > 0 && <div><span>折扣／點數</span><span className="neg">−{SYM[currency]}{Math.round(receipt.discount).toLocaleString()}</span></div>}
+              <div className="rc-total"><span>合計</span><span>{SYM[currency]}{(+amount || 0).toLocaleString()}</span></div>
+              <p className="muted small">
+                {[TAX_MODE[receipt.tax_mode], receipt.dine === 'eat_in' ? '內用（10%）' : receipt.dine === 'take_out' ? '外帶（8%）' : '', receipt.time ? `時間 ${receipt.time}` : '',
+                  receipt.cash_received ? `付 ${SYM[currency]}${receipt.cash_received.toLocaleString()}` : '', receipt.change ? `找 ${SYM[currency]}${receipt.change.toLocaleString()}` : '']
+                  .filter(Boolean).join(' · ')}
+              </p>
+            </div>
           </details>
         )}
       </fieldset>

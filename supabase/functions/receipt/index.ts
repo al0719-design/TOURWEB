@@ -22,31 +22,57 @@ const CORS = {
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-const PROMPT = `這是一張日本（或台灣）的收據、發票或信用卡簽單。請讀出：
-- total：實際支付的總金額（日本收據看「合計」「お買上計」「ご請求額」，是含稅金額；不要用「お預り」「お釣り」「小計」）。只要數字。
-- currency："JPY" 或 "TWD"。
-- store_ja：店名原文；store_zh：店名的繁體中文（知名連鎖店用台灣常見譯名，例如 マツモトキヨシ→松本清、ドン・キホーテ→唐吉訶德；沒有通用譯名就音譯或保留原文）。
-- date：收據日期 YYYY-MM-DD，看不到就給空字串。
-- category：food（餐廳、超商食物）、transport（車票、計程車、IC 加值）、lodging、ticket（門票、體驗）、shopping（一般購物、伴手禮、服飾、電器）、drugstore（藥妝店）、other。
-- payment：cash（有お預り／お釣り）、card（クレジット、VISA 等）、ic（Suica、ICOCA、交通系）、mobile（PayPay、Apple Pay 等），看不出就 cash。
-- tax_free：收據上有「免税」「Tax-Free」「輸出物品販売」就是 true。
-- items：品項，每項 ja（原文）、zh（繁體中文，簡短）、price（該行金額，數字）、qty（數量，沒寫就 1）。最多 30 項，看不清的略過。
-- notes：需要提醒的事，例如看不清楚的地方、有折扣或優惠券、服務費；沒有就空陣列。
-不要捏造；讀不到的數字寧可留 0。`
+const PROMPT = `這是一張日本（或台灣）的收據、發票或信用卡簽單。請完整讀出金額與消費稅資訊。
 
+【日本消費稅的讀法】
+- 稅率只有兩種：一般 10%；軽減税率 8%（食品飲料外帶、報紙）。內用（イートイン、店内）的餐飲是 10%，外帶（テイクアウト、持ち帰り）是 8%。
+- 8% 品項會在品名或金額旁加記號，常見：*、※、★、☆、◆、軽、(軽)、8%，收據下方通常有說明，例如「※印は軽減税率対象商品」「*は軽減税率(8%)適用商品」。請依說明判斷每個記號的意思。
+- 「非」「非課税」= 不課稅（0%），例如郵票、商品券。
+- 收據下方通常有稅率別合計：「10%対象 ¥X」「8%対象 ¥Y」是各稅率的對象金額；「内消費税等」「(内税)」「内税額」是已含在價格裡的稅（内税＝價格已含稅）；「消費税」「外税」「税」單獨加在小計後面的是外加稅（外税＝價格未稅，合計＝小計＋稅）。
+- 「税込」＝含稅價，「税抜」「本体価格」＝未稅價。
+- 折扣：「値引」「割引」「クーポン」「ポイント利用」，金額常以負號或 △ 表示。
+- 付款：「お預り」「お預かり」是付了多少，「お釣り」「釣銭」是找零，都不是消費金額。
+- 免稅店收據有「免税」「Tax-Free」「輸出物品販売」，此時消費稅通常是 0。
+
+【請輸出】
+- total：實際支付的總金額（「合計」「お買上計」「ご請求額」，含稅、已扣折扣）。
+- currency："JPY" 或 "TWD"。
+- store_ja：店名原文；store_zh：繁體中文店名（連鎖店用台灣常見譯名，例如 マツモトキヨシ→松本清、ドン・キホーテ→唐吉訶德；沒有通用譯名就保留原文）。
+- date：YYYY-MM-DD；time：HH:MM。看不到給空字串。
+- category：food、transport、lodging、ticket、shopping、drugstore、other。
+- payment：cash（有お預り／お釣り）、card（クレジット、VISA 等）、ic（Suica、ICOCA、nimoca 等交通系）、mobile（PayPay、Apple Pay、QR 決済），看不出就 cash。
+- tax_free：是否為免稅收據。
+- tax_mode："inclusive"（内税、價格含稅）、"exclusive"（外税、合計＝小計＋消費稅）、"none"（免稅或無稅），看不出給 "unknown"。
+- subtotal：「小計」金額，沒有給 0。
+- tax_rows：收據上的稅率別合計，每列 rate（10、8 或 0）、base（対象額，照收據上的數字）、tax（該稅率的消費稅額；收據沒寫就給 0，不要自己算）。沒有就空陣列。
+- tax_total：消費稅總額（内消費税等或外税合計），沒寫給 0。
+- discount：折扣與點數折抵合計（正數），沒有給 0。
+- dine："eat_in"（內用）、"take_out"（外帶），看不出給空字串。
+- cash_received（お預り）、change（お釣り）：沒有給 0。
+- items：品項，每項 ja（原文）、zh（繁體中文，簡短）、price（該行金額，照收據，負數代表折扣）、qty（沒寫就 1）、tax_rate（10、8 或 0；看記號判斷，沒有記號且收據只有一種稅率就用那個稅率）、mark（看到的記號原文，例如 "※"，沒有給空字串）。最多 40 項。
+- notes：需要提醒的事，例如看不清楚、品項加總和小計對不起來、有服務費、內用外帶稅率不同等；沒有就空陣列。
+不要捏造；讀不到的數字給 0。`
+
+const ROW = { type: 'OBJECT', properties: { rate: { type: 'NUMBER' }, base: { type: 'NUMBER' }, tax: { type: 'NUMBER' } }, required: ['rate', 'base', 'tax'] }
 const SCHEMA = {
   type: 'OBJECT',
   properties: {
     total: { type: 'NUMBER' }, currency: { type: 'STRING', enum: ['JPY', 'TWD'] },
-    store_ja: { type: 'STRING' }, store_zh: { type: 'STRING' }, date: { type: 'STRING' },
+    store_ja: { type: 'STRING' }, store_zh: { type: 'STRING' }, date: { type: 'STRING' }, time: { type: 'STRING' },
     category: { type: 'STRING', enum: ['food', 'transport', 'lodging', 'ticket', 'shopping', 'drugstore', 'other'] },
     payment: { type: 'STRING', enum: ['cash', 'card', 'ic', 'mobile'] },
     tax_free: { type: 'BOOLEAN' },
+    tax_mode: { type: 'STRING', enum: ['inclusive', 'exclusive', 'none', 'unknown'] },
+    subtotal: { type: 'NUMBER' }, tax_rows: { type: 'ARRAY', items: ROW }, tax_total: { type: 'NUMBER' },
+    discount: { type: 'NUMBER' }, dine: { type: 'STRING', enum: ['eat_in', 'take_out', ''] },
+    cash_received: { type: 'NUMBER' }, change: { type: 'NUMBER' },
     items: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
-      ja: { type: 'STRING' }, zh: { type: 'STRING' }, price: { type: 'NUMBER' }, qty: { type: 'NUMBER' } }, required: ['ja', 'zh', 'price'] } },
+      ja: { type: 'STRING' }, zh: { type: 'STRING' }, price: { type: 'NUMBER' }, qty: { type: 'NUMBER' },
+      tax_rate: { type: 'NUMBER' }, mark: { type: 'STRING' } }, required: ['ja', 'zh', 'price', 'tax_rate'] } },
     notes: { type: 'ARRAY', items: { type: 'STRING' } },
   },
-  required: ['total', 'currency', 'store_ja', 'store_zh', 'date', 'category', 'payment', 'tax_free', 'items', 'notes'],
+  required: ['total', 'currency', 'store_ja', 'store_zh', 'date', 'category', 'payment', 'tax_free', 'tax_mode',
+    'subtotal', 'tax_rows', 'tax_total', 'discount', 'items', 'notes'],
 }
 
 async function gemini(model: string, image: string, mime: string) {
