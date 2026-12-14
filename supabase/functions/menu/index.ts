@@ -84,6 +84,8 @@ async function gemini(model: string, image: string, mime: string) {
     }),
   })
   if (res.status === 429) return { quota: true as const }
+  // 500／503／504：Gemini 暫時忙碌，稍後重試或換模型
+  if (res.status >= 500) return { busy: res.status }
   if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
   const data = await res.json()
   const text = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? ''
@@ -108,15 +110,20 @@ Deno.serve(async (req) => {
     if (dlErr || !file) throw new Error(`讀取照片失敗：${dlErr?.message ?? ''}`)
     const image = toBase64(await file.arrayBuffer())
 
+    let busy = 0
     for (const m of MODELS) {
-      const [{ ok }] = await sql`select consume_ai_quota(${m.id}, ${m.limit}) as ok`
-      if (!ok) continue
-      const out = await gemini(m.id, image, file.type || 'image/jpeg')
-      if ('quota' in out) { await sql`select exhaust_ai_quota(${m.id}, ${m.limit})`; continue }
-      await sql`update menu_scans set items = ${sql.json(out.result.items as any)}, notices = ${sql.json(out.result.notices as any)},
-                model = ${m.id}, status = 'done' where id = ${scan_id!}`
-      return json({ status: 'done', model: m.id })
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const [{ ok }] = await sql`select consume_ai_quota(${m.id}, ${m.limit}) as ok`
+        if (!ok) break
+        const out = await gemini(m.id, image, file.type || 'image/jpeg')
+        if ('quota' in out) { await sql`select exhaust_ai_quota(${m.id}, ${m.limit})`; break }
+        if ('busy' in out) { busy = out.busy ?? 503; await new Promise((r) => setTimeout(r, 1500)); continue }
+        await sql`update menu_scans set items = ${sql.json(out.result.items as any)}, notices = ${sql.json(out.result.notices as any)},
+                  model = ${m.id}, status = 'done' where id = ${scan_id!}`
+        return json({ status: 'done', model: m.id })
+      }
     }
+    if (busy) throw new Error('Gemini 伺服器暫時忙碌（503），請過一分鐘再試一次')
     await sql`update menu_scans set status = 'quota_exceeded' where id = ${scan_id!}`
     return json({ status: 'quota_exceeded' })
   } catch (e) {

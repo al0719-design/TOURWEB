@@ -59,6 +59,8 @@ async function gemini(model: string, image: string, mime: string) {
     }),
   })
   if (res.status === 429) return { quota: true as const }
+  // 500／503／504：Gemini 暫時忙碌，稍後重試或換模型
+  if (res.status >= 500) return { busy: res.status }
   if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
   const data = await res.json()
   const text = data.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? ''
@@ -77,13 +79,18 @@ Deno.serve(async (req) => {
     const { data: trip } = await userDb.from('trips').select('id').eq('id', trip_id).maybeSingle()
     if (!trip) return json({ error: '你不是這趟旅行的成員' }, 403)
 
+    let busy = 0
     for (const m of MODELS) {
-      const [{ ok }] = await sql`select consume_ai_quota(${m.id}, ${m.limit}) as ok`
-      if (!ok) continue
-      const out = await gemini(m.id, image, mime)
-      if ('quota' in out) { await sql`select exhaust_ai_quota(${m.id}, ${m.limit})`; continue }
-      return json({ ...out.result, model: m.id })
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const [{ ok }] = await sql`select consume_ai_quota(${m.id}, ${m.limit}) as ok`
+        if (!ok) break
+        const out = await gemini(m.id, image, mime)
+        if ('quota' in out) { await sql`select exhaust_ai_quota(${m.id}, ${m.limit})`; break }
+        if ('busy' in out) { busy = out.busy ?? 503; await new Promise((r) => setTimeout(r, 1500)); continue }
+        return json({ ...out.result, model: m.id })
+      }
     }
+    if (busy) return json({ error: 'Gemini 伺服器暫時忙碌（503），請過一分鐘再試一次' }, 503)
     return json({ error: 'quota_exceeded' }, 429)
   } catch (e) {
     return json({ error: (e as Error).message }, 500)
