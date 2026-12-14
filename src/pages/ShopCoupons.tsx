@@ -130,7 +130,7 @@ export default function ShopCoupons({ kind, sectionId, title }: { kind: Kind; se
         <div className="shop-list">
           {shown.map((it) => (
             <div key={it.id} className={`card shop-item ${it.checked ? 'done' : ''}`}>
-              <button className={`check ${it.checked ? 'on' : ''}`} onClick={() => toggle(it)} aria-label="已買">{it.checked ? '✓' : ''}</button>
+              <button className={`tick ${it.checked ? 'on' : ''}`} onClick={() => toggle(it)} aria-label="已買">{it.checked ? '✓' : ''}</button>
               <button className="shop-img" onClick={() => setShow(it)} aria-label="放大">
                 {it.photo_path ? (urls[it.photo_path] ? <img src={urls[it.photo_path]} alt="" /> : <span>…</span>) : <span>🛍️</span>}
               </button>

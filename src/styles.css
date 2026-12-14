@@ -208,8 +208,8 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .note-row:last-child { border-bottom: none; }
 .note-row.done .note-body { color: var(--muted); text-decoration: line-through; }
 .note-body { flex: 1; }
-.check { width: 28px; height: 28px; flex: none; border-radius: 8px; border: 2px solid var(--line); background: var(--card); color: #fff; font-weight: 700; }
-.check.on { background: var(--main); border-color: var(--main); }
+.tick { width: 28px; height: 28px; flex: none; border-radius: 8px; border: 2px solid var(--line); background: var(--card); color: #fff; font-weight: 700; }
+.tick.on { background: var(--main); border-color: var(--main); }
 .note-input { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); margin-bottom: 8px; font: inherit; resize: vertical; }
 .idea { white-space: pre-wrap; }
 .day-strip { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 4px; }

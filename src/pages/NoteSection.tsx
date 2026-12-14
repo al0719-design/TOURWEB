@@ -87,7 +87,7 @@ export default function NoteSection() {
   const row = (it: Item) => (
     <div key={it.id} className={`note-row ${kind !== 'ideas' && isChecked(it) ? 'done' : ''}`}>
       {kind !== 'ideas' && (
-        <button className={`check ${isChecked(it) ? 'on' : ''}`} onClick={() => toggle(it)} aria-label="勾選">{isChecked(it) ? '✓' : ''}</button>
+        <button className={`tick ${isChecked(it) ? 'on' : ''}`} onClick={() => toggle(it)} aria-label="勾選">{isChecked(it) ? '✓' : ''}</button>
       )}
       <span className="note-body" onClick={() => canEdit && setEdit(it)}>
         {it.body}{it.qty ? <span className="muted"> ×{it.qty}</span> : null}

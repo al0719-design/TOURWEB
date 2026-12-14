@@ -252,7 +252,9 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
     if (custom && sh.reduce((a, s) => a + s.amount, 0) !== total) return setError('自訂金額加起來要等於總金額')
     localStorage.setItem(CUR_KEY, currency)
     const row = { trip_id: tripId, amount: total, currency, category, payment_method: pay, title: title || null,
-      payer_id: payer, spent_on: day, tax_free: taxFree, receipt_path: receiptPath, receipt_items: items }
+      payer_id: payer, spent_on: day, tax_free: taxFree,
+      // 收據欄位只在有收據時送出，資料庫還沒加 receipt_items 欄位時一般記帳也能存
+      ...(receiptPath ? { receipt_path: receiptPath } : {}), ...(items ? { receipt_items: items } : {}) }
     let id = initial?.id
     if (id) {
       const { error } = await supabase.from('expenses').update(row).eq('id', id)
