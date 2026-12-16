@@ -6,6 +6,7 @@ import PushSettings from '../components/PushSettings'
 import { cancelTransfer, forgetLocalSession, startTransfer, transferStatus } from '../lib/transfer'
 import { applyFontSize, FONT_SIZES, getFontSize } from '../lib/fontSize'
 import { getTrackCfg, setTrackCfg, trackActive } from '../lib/tracker'
+import AiQuota from '../components/AiQuota'
 import { fmtDay } from '../lib/util'
 
 interface Member { user_id: string; display_name: string; role: string; status: string }
@@ -194,6 +195,8 @@ export default function Settings() {
           </p>
         </section>
       )}
+
+      <AiQuota />
 
       <Link to={`/trip/${tripId}/settings/templates`} className="card note-sec">
         <span className="ns-icon">📋</span>
