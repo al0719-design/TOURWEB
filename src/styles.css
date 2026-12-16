@@ -60,9 +60,12 @@ button, input { font: inherit; }
 
 /* 主畫面：行程區塊 */
 .day-block { background: var(--card); border-radius: var(--radius); box-shadow: 0 1px 3px rgba(0,0,0,.06); overflow: hidden; }
-.day-head { display: grid; grid-template-columns: auto auto 1fr auto; align-items: start; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
-.day-title { white-space: nowrap; padding-top: 2px; }
-.day-scheduled { display: flex; flex-direction: column; align-items: flex-end; font-size: .8rem; color: var(--main); gap: 2px; padding-top: 3px; }
+.day-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 12px 6px; border-bottom: 1px solid var(--line); }
+.day-center { min-width: 0; text-align: center; }
+.day-title { overflow-wrap: anywhere; }
+.day-scheduled { display: flex; flex-direction: column; align-items: center; font-size: .8rem; color: var(--main); gap: 2px; margin-top: 4px; }
+.day-scheduled:empty { display: none; }
+.day-scheduled span { overflow-wrap: anywhere; }
 .arrow { border: none; background: none; color: var(--main); font-size: 1rem; padding: 2px 4px; }
 .arrow:disabled { opacity: .25; }
 .day-list { max-height: calc(5 * 52px); overflow-y: auto; }

@@ -111,14 +111,17 @@ export default function Home() {
       <section className="day-block">
         <div className="day-head">
           <button className="arrow" disabled={idx === 0} onClick={() => setPage(pages[idx - 1])}>◀</button>
-          <div className="day-title">
-            {page === PRE ? <strong>出發前</strong> : <><strong>{fmtDay(page)}</strong> <span className="muted">Day {dayNo}</span></>}
-          </div>
-          <div className="day-scheduled">
-            {page === PRE
-              ? <span>{daysLeft > 0 ? `倒數 ${daysLeft} 天` : ''}</span>
-              : scheduled.slice(0, 3).map((s) => <span key={s.id}>{hhmm(s.start_time)} {s.title}</span>)}
-            {page !== PRE && scheduled.length > 3 && <span>+{scheduled.length - 3}</span>}
+          <div className="day-center">
+            <div className="day-title">
+              {page === PRE ? <strong>出發前</strong> : <><strong>{fmtDay(page)}</strong> <span className="muted">Day {dayNo}</span></>}
+            </div>
+            {/* 已排定事項放在日期下方（字體放大時才不會把 ▶ 擠出畫面） */}
+            <div className="day-scheduled">
+              {page === PRE
+                ? daysLeft > 0 && <span>倒數 {daysLeft} 天</span>
+                : scheduled.slice(0, 3).map((s) => <span key={s.id}>⏰ {hhmm(s.start_time)} {s.title}</span>)}
+              {page !== PRE && scheduled.length > 3 && <span>+{scheduled.length - 3} 項</span>}
+            </div>
           </div>
           <button className="arrow" disabled={idx === pages.length - 1} onClick={() => setPage(pages[idx + 1])}>▶</button>
         </div>

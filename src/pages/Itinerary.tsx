@@ -139,7 +139,7 @@ export default function Itinerary() {
               ))}
             </div>
             <label className="check"><input type="checkbox" checked={!!draft.is_scheduled}
-              onChange={(e) => setDraft({ ...draft, is_scheduled: e.target.checked })} /> 已排定時間（訂位、車票），會顯示在主畫面右上角</label>
+              onChange={(e) => setDraft({ ...draft, is_scheduled: e.target.checked })} /> 已排定時間（訂位、車票），會顯示在主畫面日期下方</label>
             <label className="field"><span>地點名稱（導航用）</span>
               <input value={draft.place_name ?? ''} onChange={(e) => setDraft({ ...draft, place_name: e.target.value })} placeholder="例如：一蘭 天神西通り店" /></label>
             <label className="field"><span>地址（可空）</span>
