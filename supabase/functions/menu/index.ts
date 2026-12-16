@@ -19,6 +19,30 @@ const MODELS = [
   { id: env('GEMINI_LITE_MODEL', 'gemini-flash-lite-latest'), limit: +env('GEMINI_LITE_LIMIT', '480') },
 ]
 
+// ---- 每分鐘限制：先排隊再送；Google 回 429 時分辨「每分鐘」或「每天」超量（各 AI 函式共用同一段） ----
+const RATE_MSG = '現在使用太頻繁（Gemini 每分鐘上限），請等一分鐘再試'
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const rpmOf = (id: string) => (/lite/i.test(id) ? +env('GEMINI_LITE_RPM', '15') : +env('GEMINI_FLASH_RPM', '5'))
+/** 等到這一分鐘有空位；最多等 maxWait 秒，等不到回 false（改用另一個模型） */
+async function waitSlot(model: string, maxWait = 25) {
+  const until = Date.now() + maxWait * 1000
+  for (;;) {
+    const [{ wait }] = await sql`select reserve_ai_slot(${model}, ${rpmOf(model)}) as wait`
+    const w = Number(wait)
+    if (w <= 0) return true
+    if (Date.now() + w * 1000 > until) return false
+    await sleep(w * 1000)
+  }
+}
+const refund = (model: string) => sql`select refund_ai_quota(${model})`
+/** 429 的內文有 quotaId：含 PerDay 才是整天用完；其他（每分鐘）照 retryDelay 等一下 */
+async function on429(res: Response) {
+  const t = await res.text()
+  if (/PerDay/i.test(t)) return { quota: true as const }
+  const m = t.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/)
+  return { rate: Math.min(60, Math.ceil(m ? +m[1] : 10)) }
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -83,7 +107,7 @@ async function gemini(model: string, image: string, mime: string) {
       generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.2 },
     }),
   })
-  if (res.status === 429) return { quota: true as const }
+  if (res.status === 429) return await on429(res)
   // 500／503／504：Gemini 暫時忙碌，稍後重試或換模型
   if (res.status >= 500) return { busy: res.status }
   if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
@@ -110,13 +134,15 @@ Deno.serve(async (req) => {
     if (dlErr || !file) throw new Error(`讀取照片失敗：${dlErr?.message ?? ''}`)
     const image = toBase64(await file.arrayBuffer())
 
-    let busy = 0
+    let busy = 0, rated = false
     for (const m of MODELS) {
       for (let attempt = 0; attempt < 2; attempt++) {
+        if (!(await waitSlot(m.id))) { rated = true; break }
         const [{ ok }] = await sql`select consume_ai_quota(${m.id}, ${m.limit}) as ok`
         if (!ok) break
         const out = await gemini(m.id, image, file.type || 'image/jpeg')
         if ('quota' in out) { await sql`select exhaust_ai_quota(${m.id}, ${m.limit})`; break }
+        if ('rate' in out) { await refund(m.id); rated = true; if (out.rate <= 20) { await sleep(out.rate * 1000); continue } break }
         if ('busy' in out) { busy = out.busy ?? 503; await new Promise((r) => setTimeout(r, 1500)); continue }
         await sql`update menu_scans set items = ${sql.json(out.result.items as any)}, notices = ${sql.json(out.result.notices as any)},
                   model = ${m.id}, status = 'done' where id = ${scan_id!}`
@@ -124,6 +150,7 @@ Deno.serve(async (req) => {
       }
     }
     if (busy) throw new Error('Gemini 伺服器暫時忙碌（503），請過一分鐘再試一次')
+    if (rated) throw new Error(RATE_MSG)
     await sql`update menu_scans set status = 'quota_exceeded' where id = ${scan_id!}`
     return json({ status: 'quota_exceeded' })
   } catch (e) {

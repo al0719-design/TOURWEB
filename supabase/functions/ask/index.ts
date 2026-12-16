@@ -17,6 +17,30 @@ const MODELS = [
   { id: env('GEMINI_FLASH_MODEL', 'gemini-flash-latest'), limit: +env('GEMINI_FLASH_LIMIT', '18') },
   { id: env('GEMINI_LITE_MODEL', 'gemini-flash-lite-latest'), limit: +env('GEMINI_LITE_LIMIT', '480') },
 ]
+
+// ---- 每分鐘限制：先排隊再送；Google 回 429 時分辨「每分鐘」或「每天」超量（各 AI 函式共用同一段） ----
+const RATE_MSG = '現在使用太頻繁（Gemini 每分鐘上限），請等一分鐘再試'
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const rpmOf = (id: string) => (/lite/i.test(id) ? +env('GEMINI_LITE_RPM', '15') : +env('GEMINI_FLASH_RPM', '5'))
+/** 等到這一分鐘有空位；最多等 maxWait 秒，等不到回 false（改用另一個模型） */
+async function waitSlot(model: string, maxWait = 25) {
+  const until = Date.now() + maxWait * 1000
+  for (;;) {
+    const [{ wait }] = await sql`select reserve_ai_slot(${model}, ${rpmOf(model)}) as wait`
+    const w = Number(wait)
+    if (w <= 0) return true
+    if (Date.now() + w * 1000 > until) return false
+    await sleep(w * 1000)
+  }
+}
+const refund = (model: string) => sql`select refund_ai_quota(${model})`
+/** 429 的內文有 quotaId：含 PerDay 才是整天用完；其他（每分鐘）照 retryDelay 等一下 */
+async function on429(res: Response) {
+  const t = await res.text()
+  if (/PerDay/i.test(t)) return { quota: true as const }
+  const m = t.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/)
+  return { rate: Math.min(60, Math.ceil(m ? +m[1] : 10)) }
+}
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -92,7 +116,7 @@ async function gemini(model: string, system: string, history: { role: string; co
       generationConfig: { temperature: 0.5, maxOutputTokens: 1200 },
     }),
   })
-  if (res.status === 429) return { quota: true as const }
+  if (res.status === 429) return await on429(res)
   if (res.status >= 500) return { busy: res.status }
   if (!res.ok) {
     const t = await res.text()
@@ -131,14 +155,16 @@ Deno.serve(async (req) => {
     const loc = typeof lat === 'number' && typeof lng === 'number' ? `使用者目前位置：緯度 ${lat.toFixed(5)}、經度 ${lng.toFixed(5)}（問「附近」時以此為準）。` : ''
     const system = SYSTEM(ctx, now, loc)
 
-    let busy = 0
+    let busy = 0, rated = false
     for (const m of MODELS) {
       let search = USE_SEARCH
       for (let attempt = 0; attempt < 3; attempt++) {
+        if (!(await waitSlot(m.id))) { rated = true; break }
         const [{ ok }] = await sql`select consume_ai_quota(${m.id}, ${m.limit}) as ok`
         if (!ok) break
         const out = await gemini(m.id, system, history, search)
         if ('quota' in out) { await sql`select exhaust_ai_quota(${m.id}, ${m.limit})`; break }
+        if ('rate' in out) { await refund(m.id); rated = true; if (out.rate <= 20) { await sleep(out.rate * 1000); continue } break }
         if ('nosearch' in out) { search = false; continue }
         if ('busy' in out) { busy = out.busy ?? 503; await new Promise((r) => setTimeout(r, 1500)); continue }
         if (!out.text) throw new Error('AI 沒有回答，請換個問法')
@@ -150,6 +176,7 @@ Deno.serve(async (req) => {
       }
     }
     if (busy) return json({ error: 'Gemini 伺服器暫時忙碌（503），請過一分鐘再試一次' }, 503)
+    if (rated) return json({ error: RATE_MSG }, 429)
     return json({ error: 'quota_exceeded' }, 429)
   } catch (e) {
     return json({ error: (e as Error).message }, 500)
