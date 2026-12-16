@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { supabase } from '../lib/supabase'
 import { useTrip } from '../lib/useTrip'
-import { geocode } from '../lib/geocode'
+import { geocode, km } from '../lib/geocode'
+import { byTime, findSuspects, lodgingFor, suspectLodgings } from '../lib/routeCheck'
 import { daysBetween, fmtDay, hhmm, localDayOf, navUrl, todayIso } from '../lib/util'
 import type { ItineraryItem } from '../lib/types'
 import { parseSavedCsv, parseSavedGeoJson, parseTimeline, thinTrack, type ImportedPlace } from '../lib/googleImport'
@@ -131,34 +132,62 @@ export default function MapPage() {
     if (trip && !day) setDay(todayIso() >= trip.start_date && todayIso() <= trip.end_date ? todayIso() : 'all')
   }, [trip])
 
-  // 補座標：一次一筆，找到後更新畫面；可編輯者順便存回資料庫，下次就不用再查
+  // 位置可能不對的點（路線突然折到很遠又折回來、離飯店太遠）：不畫進路線，並重新定位
+  const suspects = useMemo(() => findSuspects(items, lodgings), [items, lodgings])
+  const badLodgings = useMemo(() => suspectLodgings(items, lodgings), [items, lodgings])
+
+  // 補座標與重新定位：一次一筆，用前一個行程或當晚飯店當參考點；可編輯者順便存回資料庫
   useEffect(() => {
-    const missingItems = items.filter((i) => i.lat == null && (i.address || i.place_name))
-    const missingLodgings = lodgings.filter((l) => l.lat == null && (l.address || l.name))
+    if (!items.length && !lodgings.length) return
+    const tried = (id: string, lat: number | null) => { try { return localStorage.getItem(`tourweb.relocated.${id}`) === String(lat) } catch { return false } }
+    const markTried = (id: string, lat: number | null) => { try { localStorage.setItem(`tourweb.relocated.${id}`, String(lat)) } catch { /* 無 */ } }
+    const lodgeWork = lodgings.filter((l) => (l.lat == null || (badLodgings.has(l.id) && !tried(l.id, l.lat))) && (l.address || l.name))
+    const itemWork = items.filter((i) => (i.lat == null || (suspects.has(i.id) && !tried(i.id, i.lat))) && (i.address || i.place_name))
+      .sort((a, b) => a.day.localeCompare(b.day) || byTime(a, b))
     const missingPlaces = places.filter((p) => p.lat == null).slice(0, 60)
-    if (!missingItems.length && !missingLodgings.length && !missingPlaces.length) return
+    if (!lodgeWork.length && !itemWork.length && !missingPlaces.length) return
     let stop = false
+    // 迴圈中用最新座標找參考點（setState 不會立刻生效）
+    const its = new Map(items.map((i) => [i.id, { ...i }]))
+    const los = new Map(lodgings.map((l) => [l.id, { ...l }]))
+    const located = (p: { lat: number | null; lng: number | null } | undefined) => (p && p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null)
+    const fallback = () => located([...los.values()].find((l) => l.lat != null && !badLodgings.has(l.id)))
+    const nearFor = (it: ItineraryItem) => {
+      const list = [...its.values()].filter((x) => x.day === it.day).sort(byTime)
+      const idx = list.findIndex((x) => x.id === it.id)
+      for (let k = idx - 1; k >= 0; k--) if (!suspects.has(list[k].id) && located(list[k])) return located(list[k])
+      const home = lodgingFor(it.day, [...los.values()])
+      if (home && !badLodgings.has(home.id) && located(home)) return located(home)
+      for (let k = idx + 1; k < list.length; k++) if (!suspects.has(list[k].id) && located(list[k])) return located(list[k])
+      return fallback()
+    }
     ;(async () => {
-      setLocating(missingItems.length + missingLodgings.length + missingPlaces.length)
-      for (const i of missingItems) {
+      setLocating(lodgeWork.length + itemWork.length + missingPlaces.length)
+      for (const lo of lodgeWork) {
         if (stop) return
-        const hit = await geocode(i)
+        const relocate = lo.lat != null
+        const hit = await geocode({ address: lo.address, place_name: lo.name }, null, relocate)
         setLocating((n) => n - 1)
+        if (relocate) markTried(lo.id, lo.lat)
         if (!hit) continue
-        setItems((l) => l.map((x) => (x.id === i.id ? { ...x, ...hit } : x)))
-        if (canEdit) await supabase.from('itinerary_items').update(hit).eq('id', i.id)
-      }
-      for (const lo of missingLodgings) {
-        if (stop) return
-        const hit = await geocode({ address: lo.address, place_name: lo.name })
-        setLocating((n) => n - 1)
-        if (!hit) continue
+        los.set(lo.id, { ...lo, ...hit })
         setLodgings((l) => l.map((x) => (x.id === lo.id ? { ...x, ...hit } : x)))
         if (canEdit) await supabase.from('lodgings').update(hit).eq('id', lo.id)
       }
+      for (const i of itemWork) {
+        if (stop) return
+        const relocate = i.lat != null
+        const hit = await geocode(i, nearFor(i), relocate)
+        setLocating((n) => n - 1)
+        if (relocate) markTried(i.id, i.lat)
+        if (!hit || (relocate && i.lat != null && i.lng != null && km(hit, { lat: i.lat, lng: i.lng }) < 1)) continue
+        its.set(i.id, { ...i, ...hit })
+        setItems((l) => l.map((x) => (x.id === i.id ? { ...x, ...hit } : x)))
+        if (canEdit) await supabase.from('itinerary_items').update(hit).eq('id', i.id)
+      }
       for (const pl of missingPlaces) {
         if (stop) return
-        const hit = await geocode({ address: pl.address, place_name: pl.name })
+        const hit = await geocode({ address: pl.address, place_name: pl.name }, fallback())
         setLocating((n) => n - 1)
         if (!hit) continue
         setPlaces((l) => l.map((x) => (x.id === pl.id ? { ...x, ...hit } : x)))
@@ -167,8 +196,8 @@ export default function MapPage() {
       setLocating(0)
     })()
     return () => { stop = true }
-    // 只在第一次載入資料後跑
-  }, [items.length, lodgings.length, places.length, canEdit])
+    // 只在載入資料、或偵測到新的可疑點時跑
+  }, [items.length, lodgings.length, places.length, canEdit, suspects.size, badLodgings.size])
 
   // 建立地圖
   useEffect(() => {
@@ -200,6 +229,13 @@ export default function MapPage() {
       list.forEach((it, n) => {
         if (it.lat == null || it.lng == null) return
         const ll: L.LatLngExpression = [it.lat, it.lng]
+        if (suspects.has(it.id)) {
+          // 位置可疑：灰色問號，不連線、不影響地圖縮放
+          L.marker(ll, { icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: '<div class="map-pin suspect">?</div>' }) })
+            .addTo(g).bindPopup(`<strong>${esc(it.title)}</strong><br><span class="pop-muted">位置可能不對，沒有畫進路線</span>` +
+              `<div class="pop-actions"><a href="/trip/${tripId}/itinerary/${it.id}">補地址</a></div>`)
+          return
+        }
         line.push(ll); pts.push(ll)
         const label = day === 'all' ? `${days.indexOf(d) + 1}-${n + 1}` : String(n + 1)
         const icon = L.divIcon({
@@ -216,7 +252,7 @@ export default function MapPage() {
     })
 
     lodgings.forEach((lo) => {
-      if (lo.lat == null || lo.lng == null) return
+      if (lo.lat == null || lo.lng == null || badLodgings.has(lo.id)) return
       if (day !== 'all' && !(day >= lo.check_in && day <= lo.check_out)) return
       const ll: L.LatLngExpression = [lo.lat, lo.lng]
       pts.push(ll)
@@ -270,7 +306,7 @@ export default function MapPage() {
     }
 
     if (pts.length) m.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 15 })
-  }, [day, items, lodgings, checkins, showCheckins, places, showPlaces, tracks, showTracks, names])
+  }, [day, items, lodgings, checkins, showCheckins, places, showPlaces, tracks, showTracks, names, suspects, badLodgings])
 
   function locateMe() {
     navigator.geolocation?.getCurrentPosition((p) => {
@@ -282,7 +318,7 @@ export default function MapPage() {
   }
 
   const ended = trip?.status === 'ended'
-  const noLoc = (day === 'all' ? items : dayItems(day)).filter((i) => i.lat == null)
+  const noLoc = (day === 'all' ? items : dayItems(day)).filter((i) => i.lat == null || suspects.has(i.id))
 
   return (
     <div className="page map-page">
@@ -313,10 +349,10 @@ export default function MapPage() {
       {noLoc.length > 0 && locating === 0 && (
         <div className="card">
           <h3>地圖上找不到的地點</h3>
-          <p className="muted small">沒有地址或名稱查不到。可以在行程裡補上日文地址，或直接用 Google 地圖導航。</p>
+          <p className="muted small">沒有地址、名稱查不到，或找到的位置離前後行程太遠（標成灰色 ?，不畫進路線）。可以在行程裡補上日文地址，或直接用 Google 地圖導航。</p>
           {noLoc.map((i) => (
             <div key={i.id} className="doc-row">
-              <span className="doc-main"><strong>{i.title}</strong><span className="muted small">{fmtDay(i.day)} {i.place_name ?? ''}</span></span>
+              <span className="doc-main"><strong>{i.title}</strong><span className="muted small">{fmtDay(i.day)} {i.place_name ?? ''}{suspects.has(i.id) ? ' · 位置可能不對' : ''}</span></span>
               <a className="icon-btn map-go" href={navUrl(i)} target="_blank" rel="noreferrer">導航</a>
             </div>
           ))}

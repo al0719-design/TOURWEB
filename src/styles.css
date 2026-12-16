@@ -263,6 +263,7 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .map-pin { width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .map-pin.done { opacity: .45; }
 .map-pin.hotel { background: #fff; font-size: 17px; }
+.map-pin.suspect { width: 26px; height: 26px; background: #9aa3ab; opacity: .8; }
 .map-pin.star { width: 24px; height: 24px; background: #f2b705; font-size: 13px; }
 .map-pin.star.small { width: 18px; height: 18px; font-size: 10px; opacity: .85; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 10px; color: var(--muted); }

@@ -1,7 +1,10 @@
-/** Google Maps 導航連結：不帶出發地，Google Maps 會以使用者目前位置為起點。 */
+/**
+ * Google Maps 導航連結：不帶出發地，Google Maps 會以使用者目前位置為起點。
+ * 先用店名／站名（Google 自己找最準），再用地址，最後才用網站自動找到的座標（可能不準）。
+ */
 export function navUrl(p: { place_name?: string | null; address?: string | null; lat?: number | null; lng?: number | null; title?: string }) {
-  const dest =
-    p.lat != null && p.lng != null ? `${p.lat},${p.lng}` : p.address || p.place_name || p.title || ''
+  const addr = p.address?.split(/[｜|\n]/)[0].trim()
+  const dest = p.place_name || addr || (p.lat != null && p.lng != null ? `${p.lat},${p.lng}` : p.title || '')
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=transit`
 }
 
