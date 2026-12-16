@@ -4,13 +4,13 @@ import { supabase } from '../lib/supabase'
 import { useTrip } from '../lib/useTrip'
 import { fmtDay, todayIso } from '../lib/util'
 import Sheet from '../components/Sheet'
-import { compressImage, quotaResetLabel } from '../lib/image'
+import { toB64, compressImage, quotaResetLabel } from '../lib/image'
 
-const CATS: [string, string][] = [
+export const CATS: [string, string][] = [
   ['food', '🍽 餐飲'], ['transport', '🚄 交通'], ['lodging', '🏨 住宿'], ['ticket', '🎫 門票'],
   ['shopping', '🛍 購物'], ['drugstore', '💊 藥妝'], ['other', '• 其他'],
 ]
-const PAYS: [string, string][] = [['cash', '現金'], ['card', '信用卡'], ['ic', '交通卡'], ['mobile', '行動支付']]
+export const PAYS: [string, string][] = [['cash', '現金'], ['card', '信用卡'], ['ic', '交通卡'], ['mobile', '行動支付']]
 const catIcon = (c: string) => (CATS.find(([k]) => k === c)?.[1] ?? '•').split(' ')[0]
 const payLabel = (p: string) => PAYS.find(([k]) => k === p)?.[1] ?? p
 
@@ -38,12 +38,6 @@ const asReceipt = (x: unknown): Receipt | null =>
 const TAX_MODE: Record<string, string> = { inclusive: '內含稅（内税）', exclusive: '外加稅（外税）', none: '免稅／無稅', unknown: '' }
 const rateLabel = (r?: number) => (r === 8 ? '8%' : r === 0 ? '非課稅' : r === 10 ? '10%' : '')
 
-const toB64 = async (b: Blob) => {
-  const bytes = new Uint8Array(await b.arrayBuffer())
-  let bin = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(bin)
-}
 const RATE_KEY = 'tourweb.jpyToTwd'
 const CUR_KEY = 'tourweb.lastCurrency'
 const SYM: Record<Cur, string> = { JPY: '¥', TWD: 'NT$' }

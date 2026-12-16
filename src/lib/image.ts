@@ -23,3 +23,11 @@ export function quotaResetLabel() {
   const msToMidnight = (24 * 3600e3) - ((la.getHours() * 3600 + la.getMinutes() * 60 + la.getSeconds()) * 1000)
   return new Date(now.getTime() + msToMidnight).toLocaleTimeString('zh-TW', { hour: 'numeric', minute: '2-digit' })
 }
+
+/** Blob → base64（不含 data: 前綴），分段處理避免大檔爆堆疊 */
+export async function toB64(b: Blob) {
+  const bytes = new Uint8Array(await b.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}

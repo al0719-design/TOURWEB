@@ -5,11 +5,16 @@ import 'leaflet/dist/leaflet.css'
 import { supabase } from '../lib/supabase'
 import { useTrip } from '../lib/useTrip'
 import { geocode } from '../lib/geocode'
-import { daysBetween, fmtDay, hhmm, navUrl, todayIso } from '../lib/util'
+import { daysBetween, fmtDay, hhmm, localDayOf, navUrl, todayIso } from '../lib/util'
 import type { ItineraryItem } from '../lib/types'
+import { parseSavedCsv, parseSavedGeoJson, parseTimeline, thinTrack, type ImportedPlace } from '../lib/googleImport'
+import { fetchAll } from '../lib/fetchAll'
 
 interface Lodging { id: string; name: string; address: string | null; check_in: string; check_out: string; lat: number | null; lng: number | null }
 interface Checkin { id: string; at: string; lat: number; lng: number; place: string | null; note: string | null }
+interface Place { id: string; name: string; address: string | null; lat: number | null; lng: number | null; note: string | null; url: string | null; list_name: string | null }
+interface Track { user_id: string; at: string; lat: number; lng: number; kind: string; source: string }
+const TRACK_COLORS = ['#2f80ed', '#e67e22', '#27ae60', '#8e44ad', '#c0392b']
 
 const COLOR: Record<string, string> = { spot: '#1f6f8b', food: '#d9822b', transport: '#6b7280', shopping: '#9b59b6', lodging: '#2e8b57', other: '#1f6f8b' }
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
@@ -28,6 +33,14 @@ export default function MapPage() {
   const [day, setDay] = useState<string>('')
   const [locating, setLocating] = useState(0)
   const [showCheckins, setShowCheckins] = useState(true)
+  const [places, setPlaces] = useState<Place[]>([])
+  const [tracks, setTracks] = useState<Track[]>([])
+  const [showPlaces, setShowPlaces] = useState(true)
+  const [showTracks, setShowTracks] = useState(true)
+  const [me, setMe] = useState('')
+  const [names, setNames] = useState<Record<string, string>>({})
+  const [importMsg, setImportMsg] = useState('')
+  const [importing, setImporting] = useState(false)
 
   const days = trip ? daysBetween(trip.start_date, trip.end_date) : []
 
@@ -39,8 +52,79 @@ export default function MapPage() {
         supabase.from('checkins').select('id, at, lat, lng, place, note').eq('trip_id', tripId),
       ])
       setItems((it ?? []) as ItineraryItem[]); setLodgings((lo ?? []) as Lodging[]); setCheckins((ci ?? []) as Checkin[])
+      const { data: u } = await supabase.auth.getUser()
+      setMe(u.user?.id ?? '')
+      const { data: m } = await supabase.from('trip_members').select('user_id, display_name').eq('trip_id', tripId).eq('status', 'approved')
+      setNames(Object.fromEntries((m ?? []).map((x) => [x.user_id, x.display_name])))
     })()
+    loadPlaces(); loadTracks()
   }, [tripId])
+
+  async function loadPlaces() {
+    setPlaces(await fetchAll<Place>((from, to) => supabase.from('places').select('*').eq('trip_id', tripId).order('created_at').range(from, to)))
+  }
+  async function loadTracks() {
+    setTracks(await fetchAll<Track>((from, to) => supabase.from('track_points')
+      .select('user_id, at, lat, lng, kind, source').eq('trip_id', tripId).order('at').range(from, to)))
+  }
+
+  /** 匯入 Google 收藏清單：CSV（每個清單一個檔，可一次選多個）或 Saved Places.json */
+  async function importPlaces(files: File[]) {
+    setImporting(true); setImportMsg('')
+    try {
+      let rows: ImportedPlace[] = []
+      for (const f of files) {
+        const text = await f.text()
+        rows = rows.concat(/\.json$/i.test(f.name) || text.trimStart().startsWith('{')
+          ? parseSavedGeoJson(JSON.parse(text))
+          : parseSavedCsv(text, f.name.replace(/\.csv$/i, '')))
+      }
+      if (!rows.length) throw new Error('檔案裡沒有地點')
+      const uniq = [...new Map(rows.map((r) => [r.dedupe_key, r])).values()]
+      for (let i = 0; i < uniq.length; i += 300) {
+        const { error } = await supabase.from('places').upsert(uniq.slice(i, i + 300).map((r) => ({ ...r, trip_id: tripId })),
+          { onConflict: 'trip_id,dedupe_key' })
+        if (error) throw error
+      }
+      const noLl = uniq.filter((r) => r.lat == null).length
+      setImportMsg(`已匯入 ${uniq.length} 個收藏地點${noLl ? `，其中 ${noLl} 個沒有座標，會試著用名稱找位置` : ''}。`)
+      setDay('all'); setShowPlaces(true)
+      await loadPlaces()
+    } catch (e) { setImportMsg('匯入失敗：' + (e as Error).message) } finally { setImporting(false) }
+  }
+
+  /** 匯入 Google 時間軸：只取這趟旅行期間的點，抽稀後存成自己的足跡 */
+  async function importTimeline(f: File) {
+    if (!trip) return
+    setImporting(true); setImportMsg('讀取檔案中…')
+    try {
+      const all = parseTimeline(JSON.parse(await f.text()))
+      const from = new Date(`${trip.start_date}T00:00:00+08:00`)
+      const to = new Date(new Date(`${trip.end_date}T00:00:00+08:00`).getTime() + 86400000)
+      const pts = thinTrack(all, from, to)
+      if (!pts.length) throw new Error(`檔案裡有 ${all.length} 個點，但沒有在 ${trip.start_date} 到 ${trip.end_date} 之間的。請確認匯出的是旅行之後的時間軸。`)
+      for (let i = 0; i < pts.length; i += 500) {
+        setImportMsg(`上傳足跡 ${Math.min(i + 500, pts.length)}／${pts.length}…`)
+        const { error } = await supabase.from('track_points').upsert(
+          pts.slice(i, i + 500).map((p) => ({ ...p, trip_id: tripId, user_id: me, source: 'timeline' })),
+          { onConflict: 'trip_id,user_id,source,at', ignoreDuplicates: true })
+        if (error) throw error
+      }
+      setImportMsg(`已匯入 ${pts.length} 個足跡點（${pts.filter((p) => p.kind === 'visit').length} 個停留地點）。`)
+      setShowTracks(true)
+      await loadTracks()
+    } catch (e) { setImportMsg('匯入失敗：' + (e as Error).message) } finally { setImporting(false) }
+  }
+  async function clearMyTimeline() {
+    if (!confirm('刪除你從 Google 時間軸匯入的足跡？（網站自己記錄的不會刪）')) return
+    await supabase.from('track_points').delete().eq('trip_id', tripId).eq('user_id', me).eq('source', 'timeline')
+    loadTracks()
+  }
+  async function removePlaces(list: string) {
+    if (!confirm(`刪除「${list}」清單匯入的所有收藏地點？`)) return
+    await supabase.from('places').delete().eq('trip_id', tripId).eq('list_name', list)
+    loadPlaces()
+  }
 
   // 預設：旅行期間顯示今天，否則顯示全部
   useEffect(() => {
@@ -51,10 +135,11 @@ export default function MapPage() {
   useEffect(() => {
     const missingItems = items.filter((i) => i.lat == null && (i.address || i.place_name))
     const missingLodgings = lodgings.filter((l) => l.lat == null && (l.address || l.name))
-    if (!missingItems.length && !missingLodgings.length) return
+    const missingPlaces = places.filter((p) => p.lat == null).slice(0, 60)
+    if (!missingItems.length && !missingLodgings.length && !missingPlaces.length) return
     let stop = false
     ;(async () => {
-      setLocating(missingItems.length + missingLodgings.length)
+      setLocating(missingItems.length + missingLodgings.length + missingPlaces.length)
       for (const i of missingItems) {
         if (stop) return
         const hit = await geocode(i)
@@ -71,11 +156,19 @@ export default function MapPage() {
         setLodgings((l) => l.map((x) => (x.id === lo.id ? { ...x, ...hit } : x)))
         if (canEdit) await supabase.from('lodgings').update(hit).eq('id', lo.id)
       }
+      for (const pl of missingPlaces) {
+        if (stop) return
+        const hit = await geocode({ address: pl.address, place_name: pl.name })
+        setLocating((n) => n - 1)
+        if (!hit) continue
+        setPlaces((l) => l.map((x) => (x.id === pl.id ? { ...x, ...hit } : x)))
+        if (canEdit) await supabase.from('places').update(hit).eq('id', pl.id)
+      }
       setLocating(0)
     })()
     return () => { stop = true }
     // 只在第一次載入資料後跑
-  }, [items.length, lodgings.length, canEdit])
+  }, [items.length, lodgings.length, places.length, canEdit])
 
   // 建立地圖
   useEffect(() => {
@@ -140,8 +233,44 @@ export default function MapPage() {
         .bindPopup(`📍 <strong>${esc(c.place ?? '打卡')}</strong><br><span class="pop-muted">${d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>${c.note ? '<br>' + esc(c.note) : ''}`)
     })
 
+    if (showPlaces && (day === 'all' || !items.some((i) => i.day === day && i.lat != null))) places.forEach((pl) => {
+      if (pl.lat == null || pl.lng == null) return
+      const ll: L.LatLngExpression = [pl.lat, pl.lng]
+      if (day === 'all') pts.push(ll)
+      L.marker(ll, { icon: L.divIcon({ className: '', iconSize: [24, 24], iconAnchor: [12, 12], html: '<div class="map-pin star">★</div>' }) })
+        .addTo(g).bindPopup(`⭐ <strong>${esc(pl.name)}</strong>` + (pl.list_name ? `<br><span class="pop-muted">${esc(pl.list_name)}</span>` : '') +
+          (pl.note ? `<br>${esc(pl.note).replace(/\n/g, '<br>')}` : '') +
+          `<div class="pop-actions"><a href="${navUrl({ place_name: pl.name, address: pl.address, lat: pl.lat, lng: pl.lng })}" target="_blank" rel="noreferrer">導航</a>` +
+          (pl.url ? `<a href="${esc(pl.url)}" target="_blank" rel="noreferrer">Google 地圖</a>` : '') + '</div>')
+    })
+    else if (showPlaces) places.forEach((pl) => {
+      // 單日檢視：收藏地點縮小顯示，不搶行程的鋒頭
+      if (pl.lat == null || pl.lng == null) return
+      L.marker([pl.lat, pl.lng], { icon: L.divIcon({ className: '', iconSize: [18, 18], iconAnchor: [9, 9], html: '<div class="map-pin star small">★</div>' }) })
+        .addTo(g).bindPopup(`⭐ <strong>${esc(pl.name)}</strong>${pl.note ? '<br>' + esc(pl.note) : ''}<div class="pop-actions"><a href="${navUrl({ place_name: pl.name, address: pl.address, lat: pl.lat, lng: pl.lng })}" target="_blank" rel="noreferrer">導航</a></div>`)
+    })
+
+    if (showTracks) {
+      const users = [...new Set(tracks.map((t) => t.user_id))]
+      users.forEach((u, n) => {
+        const color = TRACK_COLORS[n % TRACK_COLORS.length]
+        const mine = tracks.filter((t) => t.user_id === u && (day === 'all' || localDayOf(t.at) === day))
+        // 中間隔超過 2 小時就斷開，避免把隔天的點連在一起
+        let seg: L.LatLngExpression[] = []
+        const flush = () => { if (seg.length > 1) L.polyline(seg, { color, weight: 4, opacity: 0.55 }).addTo(g); seg = [] }
+        mine.forEach((t, i) => {
+          if (i && new Date(t.at).getTime() - new Date(mine[i - 1].at).getTime() > 7200000) flush()
+          seg.push([t.lat, t.lng])
+          if (t.kind === 'visit') L.circleMarker([t.lat, t.lng], { radius: 4, color, weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(g)
+            .bindPopup(`${esc(names[u] ?? '成員')} 停留<br><span class="pop-muted">${new Date(t.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</span>`)
+        })
+        flush()
+        if (day !== 'all') mine.forEach((t) => pts.push([t.lat, t.lng]))
+      })
+    }
+
     if (pts.length) m.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 15 })
-  }, [day, items, lodgings, checkins, showCheckins])
+  }, [day, items, lodgings, checkins, showCheckins, places, showPlaces, tracks, showTracks, names])
 
   function locateMe() {
     navigator.geolocation?.getCurrentPosition((p) => {
@@ -152,6 +281,7 @@ export default function MapPage() {
     }, () => alert('抓不到位置，請確認已允許定位。'), { enableHighAccuracy: true, timeout: 15000 })
   }
 
+  const ended = trip?.status === 'ended'
   const noLoc = (day === 'all' ? items : dayItems(day)).filter((i) => i.lat == null)
 
   return (
@@ -169,7 +299,16 @@ export default function MapPage() {
         <span><i style={{ background: COLOR.spot }} />景點</span><span><i style={{ background: COLOR.food }} />美食</span>
         <span><i style={{ background: COLOR.shopping }} />購物</span><span>🏨 飯店</span>
         <label><input type="checkbox" checked={showCheckins} onChange={(e) => setShowCheckins(e.target.checked)} /> 打卡</label>
+        {places.length > 0 && <label><input type="checkbox" checked={showPlaces} onChange={(e) => setShowPlaces(e.target.checked)} /> ⭐收藏</label>}
+        {tracks.length > 0 && <label><input type="checkbox" checked={showTracks} onChange={(e) => setShowTracks(e.target.checked)} /> 足跡</label>}
       </div>
+      {showTracks && tracks.length > 0 && Object.keys(names).length > 1 && (
+        <div className="map-legend small">
+          {[...new Set(tracks.map((t) => t.user_id))].map((u, n) => (
+            <span key={u}><i style={{ background: TRACK_COLORS[n % TRACK_COLORS.length] }} />{names[u] ?? '成員'}的足跡</span>
+          ))}
+        </div>
+      )}
       {locating > 0 && <p className="muted small">正在幫 {locating} 個地點找位置…</p>}
       {noLoc.length > 0 && locating === 0 && (
         <div className="card">
@@ -183,6 +322,53 @@ export default function MapPage() {
           ))}
         </div>
       )}
+
+      <div className="card">
+        <h3>匯入 Google 資料</h3>
+        {canEdit && (
+          <>
+            <label className={`btn big ${importing ? 'disabled' : ''}`}>⭐ 匯入收藏清單（CSV／JSON）
+              <input type="file" accept=".csv,.json,text/csv,application/json" multiple hidden
+                onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) importPlaces(fs) }} /></label>
+            <details className="small muted">
+              <summary>怎麼從 Google 拿到收藏清單？</summary>
+              <ol className="plain-list">
+                <li>用瀏覽器打開 takeout.google.com，先按「取消全選」，只勾「已儲存」（Saved），要星號地點的話再勾「地圖（你的地點）」。</li>
+                <li>建立匯出 → 下載 zip → 解壓縮。「已儲存」資料夾裡每個清單是一個 CSV（例如「想去的地點.csv」），星號地點是「Saved Places.json」。</li>
+                <li>在這裡選檔案，可以一次選好幾個。重複匯入同一個清單不會重複。</li>
+              </ol>
+            </details>
+          </>
+        )}
+        {!ended && trip && (
+          <>
+            <label className={`btn big ${importing ? 'disabled' : ''}`}>👣 匯入 Google 時間軸（足跡）
+              <input type="file" accept=".json,application/json" hidden
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importTimeline(f) }} /></label>
+            <details className="small muted">
+              <summary>怎麼匯出時間軸？</summary>
+              <ol className="plain-list">
+                <li>時間軸只存在手機上，要旅行時手機的 Google 地圖「時間軸」有開著才會有資料。</li>
+                <li>iPhone：Google 地圖 App → 右上角頭像 → 設定 → 「個人內容」（有些版本叫「定位與隱私權」）→ 匯出時間軸資料，存到「檔案」（檔名可能是 location-history.json）。</li>
+                <li>Android：手機的「設定 → 定位 → 定位服務 → 時間軸 → 匯出時間軸資料」。</li>
+                <li>在這裡選匯出的 JSON 檔。只會取 {fmtDay(trip.start_date)}–{fmtDay(trip.end_date)} 的點，存成你的足跡；同行者也看得到。</li>
+              </ol>
+            </details>
+          </>
+        )}
+        {importMsg && <p className="small">{importMsg}</p>}
+        {places.length > 0 && (
+          <div className="small">
+            {[...new Set(places.map((p) => p.list_name ?? '收藏'))].map((l) => (
+              <div key={l} className="member-row"><span>⭐ {l}</span><span className="muted">{places.filter((p) => (p.list_name ?? '收藏') === l).length} 個</span>
+                {canEdit && <button className="btn small danger" onClick={() => removePlaces(l)}>刪除</button>}</div>
+            ))}
+          </div>
+        )}
+        {tracks.some((t) => t.user_id === me && t.source === 'timeline') && !ended && (
+          <button className="btn ghost danger" onClick={clearMyTimeline}>刪除我匯入的時間軸</button>
+        )}
+      </div>
     </div>
   )
 }

@@ -263,6 +263,8 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .map-pin { width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .map-pin.done { opacity: .45; }
 .map-pin.hotel { background: #fff; font-size: 17px; }
+.map-pin.star { width: 24px; height: 24px; background: #f2b705; font-size: 13px; }
+.map-pin.star.small { width: 18px; height: 18px; font-size: 10px; opacity: .85; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 10px; color: var(--muted); }
 .map-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
 .pop-muted { color: #6b7280; font-size: 12px; }
@@ -338,3 +340,10 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .ai-input .chip { flex: none; }
 .ai-row { display: flex; gap: 8px; align-items: flex-end; }
 .ai-row textarea { flex: 1; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; resize: none; }
+
+/* AI 票券歸檔 */
+.btn.disabled { opacity: .6; pointer-events: none; }
+.ai-hint { display: flex; flex-direction: column; gap: 2px; background: color-mix(in srgb, var(--main) 10%, var(--card)); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: .9rem; }
+.ai-hint.warn { background: color-mix(in srgb, var(--warn) 12%, var(--card)); }
+details > summary { cursor: pointer; padding: 6px 0; }
+details .plain-list { margin-top: 4px; }

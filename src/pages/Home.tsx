@@ -136,6 +136,7 @@ export default function Home() {
                 <span className="go">{t.url ? '↗' : openTask === t.id ? '▴' : '▾'}</span>
               </SwipeRow>
               {openTask === t.id && t.kind === 'tax_refund' && <TaxRefundSteps />}
+              {openTask === t.id && t.kind !== 'tax_refund' && <p className="task-detail pre">{t.note || '（沒有說明）'}</p>}
             </div>
           ))}
           {dayItems.map((i) => (

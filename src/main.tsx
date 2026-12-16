@@ -50,6 +50,9 @@ import Album from './pages/Album'
 import Privacy from './pages/Privacy'
 import MapPage from './pages/MapPage'
 import Ask from './pages/Ask'
+import TrackRecorder from './components/TrackRecorder'
+import Templates from './pages/Templates'
+import ExportData from './pages/ExportData'
 
 // 尚未完成的頁面先用「建置中」頁面佔位，路徑與規格文件一致
 const pending: [string, string][] = [
@@ -61,6 +64,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <div className="safe-top" />
       <OfflineBar />
+      <TrackRecorder />
       <Routes>
         <Route path="/" element={<Entry />} />
         <Route path="/privacy" element={<Privacy />} />
@@ -79,6 +83,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/trip/:tripId/menu/:scanId" element={<MenuResult />} />
         <Route path="/trip/:tripId/settings" element={<Settings />} />
         <Route path="/trip/:tripId/settings/inbox" element={<Inbox />} />
+        <Route path="/trip/:tripId/settings/templates" element={<Templates />} />
+        <Route path="/trip/:tripId/settings/export" element={<ExportData />} />
         <Route path="/trip/:tripId/itinerary/:itemId" element={<Itinerary />} />
         <Route path="/trip/:tripId/phrases" element={<Phrases />} />
         <Route path="/trip/:tripId/docs" element={<Docs />} />

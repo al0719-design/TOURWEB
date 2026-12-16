@@ -5,6 +5,8 @@ import { useTrip } from '../lib/useTrip'
 import PushSettings from '../components/PushSettings'
 import { cancelTransfer, forgetLocalSession, startTransfer, transferStatus } from '../lib/transfer'
 import { applyFontSize, FONT_SIZES, getFontSize } from '../lib/fontSize'
+import { getTrackCfg, setTrackCfg, trackActive } from '../lib/tracker'
+import { fmtDay } from '../lib/util'
 
 interface Member { user_id: string; display_name: string; role: string; status: string }
 
@@ -23,6 +25,18 @@ export default function Settings() {
   const isOwner = role === 'owner'
   const [xfer, setXfer] = useState('')
   const [xferState, setXferState] = useState('')
+  const [track, setTrack] = useState(() => !!getTrackCfg(tripId!)?.on)
+
+  function toggleTrack(on: boolean) {
+    if (!trip) return
+    if (!on) { setTrackCfg(tripId!, { on: false, start: trip.start_date, end: trip.end_date }); return setTrack(false) }
+    if (!navigator.geolocation) return alert('這支手機不支援定位')
+    // 先要一次定位權限，允許了才打開
+    navigator.geolocation.getCurrentPosition(() => {
+      setTrackCfg(tripId!, { on: true, start: trip.start_date, end: trip.end_date }); setTrack(true)
+    }, (e) => alert(e.code === 1 ? '沒有定位權限。請到手機設定 → 隱私權與安全性 → 定位服務，允許這個 App（或 Safari）使用位置。' : '暫時抓不到位置，等一下再試。'),
+    { enableHighAccuracy: true, timeout: 15000 })
+  }
 
   async function beginXfer() {
     try { setXfer(await startTransfer()); setXferState('pending') } catch (e) { alert('產生失敗：' + (e as Error).message) }
@@ -169,9 +183,26 @@ export default function Settings() {
         <Link to={`/trip/${tripId}/setup`} className="btn small">重新跑一次權限引導</Link>
       </section>
 
-      <section className="card muted small">
-        即將加入：AI 額度、必辦事項範本、匯出資料。
-      </section>
+      {trip && trip.status !== 'ended' && (
+        <section className="card">
+          <h3>足跡記錄</h3>
+          <label className="check"><input type="checkbox" checked={track} onChange={(e) => toggleTrack(e.target.checked)} /> 開著網站時記錄我的足跡</label>
+          <p className="muted small">
+            只在旅行期間（{fmtDay(trip.start_date)}–{fmtDay(trip.end_date)}）、網站開在畫面上時記錄，關掉螢幕或切到別的 App 就會停；
+            足跡會畫在地圖上，同行成員也看得到。要完整的足跡，旅行後可以在地圖頁匯入 Google 時間軸。
+            {track && !trackActive(getTrackCfg(tripId!)) && ' 現在還不是旅行期間，出發後會自動開始。'}
+          </p>
+        </section>
+      )}
+
+      <Link to={`/trip/${tripId}/settings/templates`} className="card note-sec">
+        <span className="ns-icon">📋</span>
+        <span className="ns-main"><strong>必辦事項範本</strong><span className="muted small">Visit Japan Web、預辦登機、退稅確認，可新增自己的</span></span>
+      </Link>
+      <Link to={`/trip/${tripId}/settings/export`} className="card note-sec">
+        <span className="ns-icon">⬇️</span>
+        <span className="ns-main"><strong>匯出資料</strong><span className="muted small">行程、班機飯店、記帳明細、菜單翻譯、日記、足跡（Excel）</span></span>
+      </Link>
 
       <Link to="/?list=1" className="btn big">切換旅行</Link>
       <p className="muted small version">版本 {__BUILD__}</p>

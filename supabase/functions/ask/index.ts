@@ -30,13 +30,14 @@ const cut = (s: string | null | undefined, n: number) => (s ? (s.length > n ? s.
 /** 把旅行資料整理成給 AI 看的文字（用呼叫者身分讀，RLS 會擋掉沒權限的資料） */
 // deno-lint-ignore no-explicit-any
 async function tripContext(db: any, tripId: string) {
-  const [trip, items, flights, lodgings, tasks, guides] = await Promise.all([
+  const [trip, items, flights, lodgings, tasks, guides, places] = await Promise.all([
     db.from('trips').select('name, start_date, end_date, status').eq('id', tripId).maybeSingle(),
     db.from('itinerary_items').select('day, start_time, title, place_name, address, note, is_scheduled, done, category').eq('trip_id', tripId).order('day').order('start_time'),
     db.from('flights').select('flight_no, dep_airport, arr_airport, dep_time, arr_time, dep_tz, arr_tz, dep_terminal').eq('trip_id', tripId).order('dep_time'),
     db.from('lodgings').select('*').eq('trip_id', tripId).order('check_in'),
     db.from('trip_tasks').select('title, due_at, done').eq('trip_id', tripId).order('due_at'),
     db.from('guide_items').select('title, body, place_name, tags').eq('trip_id', tripId).limit(60),
+    db.from('places').select('name, address, lat, lng, note, list_name').eq('trip_id', tripId).limit(300),
   ])
   if (!trip.data) return null
   const t = trip.data
@@ -65,6 +66,10 @@ async function tripContext(db: any, tripId: string) {
   if (guides.data?.length) {
     lines.push('\n【旅遊資料（使用者收集的攻略）】')
     for (const g of guides.data as any[]) lines.push(`- ${g.title}${g.place_name ? `＠${g.place_name}` : ''}：${cut(g.body, 200)}`)
+  }
+  if (places.data?.length) {
+    lines.push('\n【收藏地點（從 Google 地圖收藏清單匯入）】')
+    for (const p of places.data as any[]) lines.push(`- ${p.name}${p.list_name ? `〔${p.list_name}〕` : ''}${p.address ? `，${cut(p.address, 40)}` : ''}${p.lat != null ? `（${(+p.lat).toFixed(4)},${(+p.lng).toFixed(4)}）` : ''}${p.note ? `：${cut(p.note, 60)}` : ''}`)
   }
   return lines.join('\n')
 }

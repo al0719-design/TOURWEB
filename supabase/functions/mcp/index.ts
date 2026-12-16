@@ -89,7 +89,7 @@ const TOOLS = [
   { name: 'list_trips', description: '列出我參加的旅行（名稱、日期、狀態、我的權限）', inputSchema: { type: 'object', properties: {} } },
   {
     name: 'get_trip',
-    description: '讀取一趟旅行的完整內容：每日行程、班機、飯店、必辦事項、旅遊資料標題。修改前先讀。',
+    description: '讀取一趟旅行的完整內容：每日行程、班機、飯店、必辦事項、旅遊資料標題、Google 收藏地點（saved_places）。修改前先讀。',
     inputSchema: { type: 'object', properties: { ...tripIdProp } },
   },
   {
@@ -180,7 +180,10 @@ async function callTool(uid: string, name: string, a: any) {
           tx`select kind, title, done, to_char(due_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') as due_taiwan_time from trip_tasks where trip_id = ${t.id} order by due_at`,
           tx`select g.title, c.name as category from guide_items g left join guide_categories c on c.id = g.category_id where g.trip_id = ${t.id}`,
         ])
-        return { trip: { id: t.id, name: t.name, start_date: t.start_date, end_date: t.end_date, status: t.status }, items, flights, lodgings, tasks, guides }
+        // 收藏地點（Google 收藏清單匯入）；0016 還沒執行時略過
+        const [{ has }] = await tx`select to_regclass('public.places') is not null as has`
+        const places = has ? await tx`select name, address, lat, lng, note, list_name from places where trip_id = ${t.id} order by list_name, name limit 300` : []
+        return { trip: { id: t.id, name: t.name, start_date: t.start_date, end_date: t.end_date, status: t.status }, items, flights, lodgings, tasks, guides, saved_places: places }
       }
       case 'add_itinerary_items': {
         const t = await resolveTrip(tx, a.trip_id)

@@ -42,4 +42,5 @@ export interface TripTask {
   url: string | null
   due_at: string | null
   done: boolean
+  note?: string | null
 }
