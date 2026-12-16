@@ -86,7 +86,7 @@ export default function Ask() {
       {msgs.length === 0 && (
         <div className="card">
           <p className="small">我看得到這趟旅行的行程、班機、飯店、必辦事項和旅遊資料，可以問我怎麼走、吃什麼、要注意什麼。</p>
-          <p className="muted small">用 Gemini 免費額度，對話只有你自己看得到。要修改行程請到 Claude 用 TOURWEB 連接器。</p>
+          <p className="muted small">用 Gemini 免費額度，對話只有你自己看得到。它不能上網查即時資訊（營業時間、票價請再確認）。要修改行程請到 Claude 用 TOURWEB 連接器。</p>
         </div>
       )}
 

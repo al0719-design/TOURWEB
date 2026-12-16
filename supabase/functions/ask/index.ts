@@ -10,7 +10,9 @@ const env = (k: string, d = '') => Deno.env.get(k) ?? d
 const SUPABASE_URL = env('SUPABASE_URL')
 const ANON = env('SUPABASE_ANON_KEY') || env('SUPABASE_PUBLISHABLE_KEY')
 const sql = postgres(env('SUPABASE_DB_URL'), { prepare: false, max: 2, idle_timeout: 20 })
-// 問答需要推理與查最新資訊：先用 Flash（可搭配 Google 搜尋），額度用完再用 Flash-Lite
+// 問答需要推理：先用 Flash，額度用完再用 Flash-Lite
+// Google 搜尋（grounding）在免費額度不提供，送出會被當成 429，所以預設關閉；之後若綁定付費可把 USE_SEARCH 設成 1
+const USE_SEARCH = env('USE_SEARCH') === '1'
 const MODELS = [
   { id: env('GEMINI_FLASH_MODEL', 'gemini-flash-latest'), limit: +env('GEMINI_FLASH_LIMIT', '18') },
   { id: env('GEMINI_LITE_MODEL', 'gemini-flash-lite-latest'), limit: +env('GEMINI_LITE_LIMIT', '480') },
@@ -69,7 +71,7 @@ async function tripContext(db: any, tripId: string) {
 
 const SYSTEM = (ctx: string, now: string, loc: string) => `你是陪兩個台灣人在日本旅行的旅伴助理，用繁體中文（台灣用語）回答，簡潔、口語、條列重點。
 現在時間：${now}（日本時間）。${loc}
-回答時優先根據下面的旅行資料；資料裡沒有的才用一般知識或搜尋。營業時間、票價、班次等可能變動的資訊，請提醒「出發前再確認」。
+回答時優先根據下面的旅行資料；資料裡沒有的才用一般知識（你無法上網查詢）。營業時間、票價、班次等可能變動的資訊，請提醒「出發前再確認」。
 不知道就說不知道，不要編造店名、地址或時間。日文店名或句子附上原文。要改行程時，告訴使用者到 Claude 用 TOURWEB 連接器修改（你不能直接改）。
 
 ${ctx}`
@@ -126,7 +128,7 @@ Deno.serve(async (req) => {
 
     let busy = 0
     for (const m of MODELS) {
-      let search = true
+      let search = USE_SEARCH
       for (let attempt = 0; attempt < 3; attempt++) {
         const [{ ok }] = await sql`select consume_ai_quota(${m.id}, ${m.limit}) as ok`
         if (!ok) break
