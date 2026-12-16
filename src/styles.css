@@ -319,3 +319,19 @@ details.more summary { color: var(--main); padding: 8px 0; }
 .rc-sum { margin-top: 8px; padding-top: 6px; border-top: 2px solid var(--line); font-size: .9rem; }
 .rc-sum > div { display: flex; justify-content: space-between; padding: 3px 0; }
 .rc-total { font-weight: 700; font-size: 1rem; }
+
+/* AI 問答 */
+.ai-page { padding-bottom: 210px; }
+.ai-list { display: flex; flex-direction: column; gap: 10px; }
+.ai-msg { max-width: 88%; padding: 10px 14px; border-radius: 16px; line-height: 1.65; font-size: .95rem; white-space: pre-wrap; }
+.ai-msg.user { align-self: flex-end; background: var(--main); color: #fff; border-bottom-right-radius: 4px; }
+.ai-msg.model { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 4px; white-space: normal; }
+.ai-li { padding-left: 1em; text-indent: -1em; }
+.ai-li::before { content: '・'; }
+.ai-gap { height: 6px; }
+.ai-src { margin-top: 8px; font-size: .78rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.ai-input { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 8px 16px calc(env(safe-area-inset-bottom) + 8px); z-index: 20; }
+.ai-input .chips { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 6px; }
+.ai-input .chip { flex: none; }
+.ai-row { display: flex; gap: 8px; align-items: flex-end; }
+.ai-row textarea { flex: 1; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; resize: none; }

@@ -49,11 +49,11 @@ import Emergency from './pages/Emergency'
 import Album from './pages/Album'
 import Privacy from './pages/Privacy'
 import MapPage from './pages/MapPage'
+import Ask from './pages/Ask'
 
 // 尚未完成的頁面先用「建置中」頁面佔位，路徑與規格文件一致
 const pending: [string, string][] = [
 
-  ['ai', 'AI'],
 ]
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
@@ -86,6 +86,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/trip/:tripId/guides/:itemId" element={<Guides />} />
         <Route path="/trip/:tripId/checkin" element={<Checkin />} />
         <Route path="/trip/:tripId/map" element={<MapPage />} />
+        <Route path="/trip/:tripId/ai" element={<Ask />} />
         <Route path="/trip/:tripId/emergency" element={<Emergency />} />
         <Route path="/trip/:tripId/notes" element={<Notes />} />
         <Route path="/trip/:tripId/notes/diary/:date?" element={<Diary />} />
