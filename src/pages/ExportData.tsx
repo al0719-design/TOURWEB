@@ -82,6 +82,14 @@ export default function ExportData() {
           價格: it.price ?? it.price_text ?? null, 備註: [it.unit, it.tax].filter(Boolean).join(' '),
         })))])
       }
+      if (opts.menus) {
+        // 語音翻譯紀錄只有自己的（和網站上一樣，別人看不到）
+        const { data: vt } = await supabase.from('voice_translations').select('*').eq('trip_id', tripId).eq('user_id', user?.id).order('at')
+        if (vt?.length) sheets.push(['語音翻譯', (vt as any[]).map((v) => ({
+          '時間（日本）': tw(v.at), 方向: v.source_lang === 'zh' ? '中文 → 日文' : '日文 → 中文', 原文: v.source_text, 翻譯: v.translated_text,
+          羅馬拼音: v.romaji, 補充: v.note, 地點: v.place, 緯度: v.lat, 經度: v.lng,
+        }))])
+      }
       if (opts.diary) {
         const { data: di } = await q('diary_entries')
         sheets.push(['日記', ((di ?? []) as any[]).filter((d) => d.body?.trim()).sort((a, b) => a.day.localeCompare(b.day))
@@ -135,7 +143,7 @@ export default function ExportData() {
 
   const OPT: [keyof typeof opts, string][] = [
     ['itinerary', '行程與必辦事項'], ['flights', '班機與住宿'], ['expenses', '記帳明細（含分攤、收據品項）'],
-    ['menus', '菜單翻譯紀錄'], ['diary', '日記（自己的，和別人分享給你的）'], ['docs', '票券清單（不含圖片）'], ['tracks', '打卡與足跡'],
+    ['menus', '翻譯紀錄（菜單、自己的語音翻譯）'], ['diary', '日記（自己的，和別人分享給你的）'], ['docs', '票券清單（不含圖片）'], ['tracks', '打卡與足跡'],
   ]
 
   return (

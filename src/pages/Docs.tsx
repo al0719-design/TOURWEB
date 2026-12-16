@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { notifyQuotaChanged, useAiQuota } from '../lib/aiQuota'
+import QuotaOut from '../components/QuotaOut'
 import { useTrip } from '../lib/useTrip'
 import { compressImage, quotaResetLabel, toB64 } from '../lib/image'
 import { fmtDay } from '../lib/util'
@@ -31,6 +33,8 @@ export default function Docs() {
   // AI 歸檔：一次可選多個檔案，逐張辨識後打開編輯畫面讓使用者確認
   const [queue, setQueue] = useState<File[]>([])
   const [aiBusy, setAiBusy] = useState(false)
+  const { quota } = useAiQuota()
+  const out = quota?.out ?? false
   const [aiInfo, setAiInfo] = useState<{ warnings: string[]; confidence: string; error?: string } | null>(null)
 
   async function load() {
@@ -81,6 +85,7 @@ export default function Docs() {
       })
       if (error) {
         const body = await (error as any).context?.json?.().catch(() => null)
+        if (body?.error === 'quota_exceeded') notifyQuotaChanged()
         throw new Error(body?.error === 'quota_exceeded' ? `今天的免費額度用完了（${quotaResetLabel()} 重置），請手動填寫` : (body?.error ?? error.message))
       }
       const r = data as { doc_type: string; title: string; valid_on: string; itinerary_item_id: string; note: string; has_code: boolean; confidence: string; warnings: string[] }
@@ -140,15 +145,16 @@ export default function Docs() {
       <header className="topbar"><Link to={`/trip/${tripId}`} className="back">‹ 主畫面</Link><h1>票券與文件</h1></header>
       {canEdit && (
         <div className="row2">
-          <label className={`btn primary big ${aiBusy ? 'disabled' : ''}`}>
+          <label className={`btn primary big ${aiBusy || out ? 'disabled ai-off' : ''}`}>
             {aiBusy ? `AI 辨識中…${queue.length > 1 ? `（剩 ${queue.length} 張）` : ''}` : '✨ AI 歸檔'}
-            <input type="file" accept="image/*,application/pdf" multiple hidden disabled={aiBusy}
+            <input type="file" accept="image/*,application/pdf" multiple hidden disabled={aiBusy || out}
               onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) aiNext(fs) }} />
           </label>
           <button className="btn big" onClick={() => { setFile(null); setAiInfo(null); setEdit({ doc_type: 'ticket' }) }}>＋ 手動新增</button>
         </div>
       )}
-      {canEdit && <p className="muted small">AI 歸檔：選一張或多張票券照片、截圖或 PDF，會自動判斷類型、日期、對應行程和訂位代號，確認後再存。</p>}
+      {canEdit && out && <QuotaOut feature="ticket" />}
+      {canEdit && !out && <p className="muted small">AI 歸檔：選一張或多張票券照片、截圖或 PDF，會自動判斷類型、日期、對應行程和訂位代號，確認後再存。</p>}
       {!!docs?.some((d) => d.file_path) && <p className="muted small">有附檔的票券會自動存一份在這支手機，沒訊號也打得開。</p>}
       {docs?.length === 0 && <p className="muted empty">還沒有票券。可以拍照或上傳 PDF（例如 JR 車票、門票 QR Code、保險單）。</p>}
 

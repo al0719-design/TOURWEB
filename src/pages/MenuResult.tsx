@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { notifyQuotaChanged, useAiQuota } from '../lib/aiQuota'
+import QuotaOut from '../components/QuotaOut'
 import { quotaResetLabel } from '../lib/image'
 
 interface Item {
@@ -90,6 +92,8 @@ export default function MenuResult() {
     }
   }
 
+  const { quota } = useAiQuota()
+  const out = quota?.out ?? false
   const [callErr, setCallErr] = useState(sessionStorage.getItem(`menuErr:${scanId}`) ?? '')
   async function retry() {
     setRetrying(true)
@@ -99,6 +103,7 @@ export default function MenuResult() {
       let detail = error.message
       try { detail = (await (error as any).context?.json())?.error ?? detail } catch { /* 沒有內文 */ }
       setCallErr(detail)
+      if (/quota/.test(detail)) notifyQuotaChanged()
     }
     setRetrying(false)
     load()
@@ -117,9 +122,10 @@ export default function MenuResult() {
           <strong>{scan.status === 'quota_exceeded' ? `今天的免費額度用完了，${quotaResetLabel()} 恢復` : scan.status === 'failed' ? '這次辨識失敗' : '還在辨識中'}</strong>
           <p>照片已經存下來了，可以稍後再試。</p>
           {callErr && <p className="small">錯誤原因：{callErr}</p>}
-          <button className="btn" disabled={retrying} onClick={retry}>{retrying ? '辨識中…' : '重新辨識'}</button>
+          {!out && <button className="btn" disabled={retrying} onClick={retry}>{retrying ? '辨識中…' : '重新辨識'}</button>}
         </div>
       )}
+      {scan.status !== 'done' && out && <QuotaOut feature="menu" />}
 
       {(scan.notices?.length || otoshiLikely) ? (
         <div className="card notice">

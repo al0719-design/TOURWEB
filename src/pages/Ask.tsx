@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { notifyQuotaChanged, useAiQuota } from '../lib/aiQuota'
+import QuotaOut from '../components/QuotaOut'
 import { quotaResetLabel } from '../lib/image'
 
 interface Msg { id: string; role: 'user' | 'model'; content: string; sources?: { title: string; url: string }[] | null }
@@ -30,6 +32,8 @@ function Rich({ text }: { text: string }) {
 
 /** 站內 AI 問答：根據這趟旅行的資料回答；對話只有自己看得到 */
 export default function Ask() {
+  const { quota } = useAiQuota()
+  const out = quota?.out ?? false
   const { tripId } = useParams()
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [q, setQ] = useState('')
@@ -60,7 +64,7 @@ export default function Ask() {
       })
       if (fnErr) {
         const body = await (fnErr as any).context?.json?.().catch(() => null)
-        if (body?.error === 'quota_exceeded') throw new Error(`今天的免費額度用完了，${quotaResetLabel()} 重置。可以先在 Claude App 問。`)
+        if (body?.error === 'quota_exceeded') { notifyQuotaChanged(); throw new Error(`今天的免費額度用完了，${quotaResetLabel()} 重置。可以先在 Claude App 問。`) }
         throw new Error(body?.error ?? fnErr.message)
       }
       setMsgs((m) => [...m, { id: data.id, role: 'model', content: data.answer, sources: data.sources }])
@@ -102,14 +106,15 @@ export default function Ask() {
         {busy && <div className="ai-msg model muted">想一下…</div>}
         <div ref={end} />
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && !out && <p className="error">{error}</p>}
+      {out && <QuotaOut feature="ask" />}
 
       <div className="ai-input">
-        <div className="chips">{QUICK.map((t) => <button key={t} className="chip" disabled={busy} onClick={() => ask(t)}>{t}</button>)}</div>
+        <div className="chips">{QUICK.map((t) => <button key={t} className="chip" disabled={busy || out} onClick={() => ask(t)}>{t}</button>)}</div>
         <div className="ai-row">
-          <textarea rows={2} value={q} onChange={(e) => setQ(e.target.value)} placeholder="輸入問題…"
+          <textarea rows={2} disabled={out} value={q} onChange={(e) => setQ(e.target.value)} placeholder={out ? '今日免費額度已用完' : '輸入問題…'}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(q) } }} />
-          <button className="btn primary" disabled={busy || !q.trim()} onClick={() => ask(q)}>送出</button>
+          <button className={`btn primary ${out ? 'ai-off' : ''}`} disabled={busy || out || !q.trim()} onClick={() => ask(q)}>送出</button>
         </div>
         <label className="toggle-row small"><input type="checkbox" checked={useLoc} onChange={(e) => setUseLoc(e.target.checked)} /> 附上我現在的位置（問「附近」時會自動附上）</label>
       </div>

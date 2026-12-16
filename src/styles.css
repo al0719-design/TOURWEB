@@ -355,3 +355,21 @@ details .plain-list { margin-top: 4px; }
 .quota-bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
 .quota-bar i { display: block; height: 100%; background: var(--main); border-radius: 4px; }
 .warn-text { color: #c87f0a; }
+.quota-out { display: flex; flex-direction: column; gap: 6px; border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); }
+.quota-out strong { color: var(--warn); }
+.quota-out-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.quota-out-btns .btn { flex: 1 1 140px; text-align: center; }
+.btn.ai-off, .btn:disabled.ai-off { background: var(--line); color: var(--muted, #888); border-color: transparent; }
+
+/* 語音翻譯：上半對方（日文）、下半自己（中文） */
+.voice-split { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.vs-half { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; border-radius: 16px; background: var(--card); min-height: 34vh; }
+.vs-ja { background: color-mix(in srgb, #e67e22 9%, var(--card)); }
+.vs-half.flipped { transform: rotate(180deg); }
+.vs-who { align-self: flex-start; font-size: .8rem; font-weight: 600; color: var(--muted); }
+.vs-text { flex: 1; width: 100%; border: none; background: none; color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 4px; overflow-wrap: anywhere; }
+.vs-main { font-size: 1.5rem; font-weight: 700; line-height: 1.45; }
+.talk-btn.half { width: 100%; max-width: 360px; height: 64px; margin: 0; border-radius: 32px; font-size: 1.05rem; }
+.vs-ja .talk-btn.half.idle { background: #e67e22; }
+.talk-btn.ai-off, .talk-btn:disabled { opacity: .45; }
+.ph-actions button { white-space: nowrap; }

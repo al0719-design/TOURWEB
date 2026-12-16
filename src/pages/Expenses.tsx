@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { notifyQuotaChanged, useAiQuota } from '../lib/aiQuota'
+import QuotaOut from '../components/QuotaOut'
 import { useTrip } from '../lib/useTrip'
 import { fmtDay, todayIso } from '../lib/util'
 import Sheet from '../components/Sheet'
@@ -199,9 +201,11 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
   const [receipt, setReceipt] = useState<Receipt | null>(asReceipt(initial?.receipt_items))
   const [notes, setNotes] = useState<string[]>([])
   const [scanning, setScanning] = useState(false)
+  const { quota } = useAiQuota()
+  const out = quota?.out ?? false
   const [receiptUrl, setReceiptUrl] = useState('')
 
-  /** 拍收據：存照片、請 Gemini 讀出金額等欄位，自動填入（仍可手動修改） */
+  /** 拍收據：存照片、請 Gemini 讀出金額等欄位，自動填入（仍可手動修改）；額度用完時只存照片，之後可補辨識 */
   async function scanReceipt(f: File | undefined) {
     if (!f) return
     setScanning(true); setError(''); setNotes([])
@@ -209,12 +213,42 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
       const blob = await compressImage(f, 1600, 0.85)
       const path = `${tripId}/${crypto.randomUUID()}.jpg`
       const up = supabase.storage.from('receipts').upload(path, blob, { contentType: 'image/jpeg' })
-      const { data, error: fnErr } = await supabase.functions.invoke('receipt', { body: { trip_id: tripId, image: await toB64(blob), mime: 'image/jpeg' } })
+      if (out) {
+        const { error: upErr } = await up
+        if (upErr) throw upErr
+        if (receiptPath) supabase.storage.from('receipts').remove([receiptPath])
+        setReceiptPath(path); setReceiptUrl(URL.createObjectURL(blob))
+        setNotes(['今天的 AI 額度用完了，照片已存。請先手動填金額，額度恢復後打開這筆按「補辨識收據」。'])
+        return
+      }
+      const parsed = recognize(blob)
       const { error: upErr } = await up
       if (!upErr) { if (receiptPath) supabase.storage.from('receipts').remove([receiptPath]); setReceiptPath(path); setReceiptUrl(URL.createObjectURL(blob)) }
+      await parsed
+    } catch (e) {
+      setError((e as Error).message)
+    } finally { setScanning(false) }
+  }
+
+  /** 已存的收據照片重新辨識（額度用完時拍的） */
+  async function rescan() {
+    if (!receiptPath) return
+    setScanning(true); setError(''); setNotes([])
+    try {
+      const { data, error } = await supabase.storage.from('receipts').download(receiptPath)
+      if (error || !data) throw new Error('讀不到收據照片')
+      await recognize(data)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally { setScanning(false) }
+  }
+
+  async function recognize(blob: Blob) {
+    {
+      const { data, error: fnErr } = await supabase.functions.invoke('receipt', { body: { trip_id: tripId, image: await toB64(blob), mime: 'image/jpeg' } })
       if (fnErr) {
         const body = await (fnErr as any).context?.json?.().catch(() => null)
-        if (body?.error === 'quota_exceeded') throw new Error(`今天的免費辨識額度用完了（${quotaResetLabel()} 重置），照片已存，請手動輸入金額。`)
+        if (body?.error === 'quota_exceeded') { notifyQuotaChanged(); throw new Error(`今天的免費辨識額度用完了（${quotaResetLabel()} 重置），照片已存，請手動輸入金額。`) }
         throw new Error('辨識失敗：' + (body?.error ?? fnErr.message) + '。照片已存，請手動輸入。')
       }
       const r = data as Omit<Receipt, 'v'> & { total: number; currency: Cur; store_zh: string; store_ja: string; date: string; category: string; payment: string; tax_free: boolean; notes: string[] }
@@ -238,9 +272,7 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
       if (rc.items.length && ref && Math.abs(itemSum - ref) > 1 && Math.abs(itemSum - r.total) > 1)
         warn.push(`品項加總 ¥${itemSum.toLocaleString()} 和小計 ¥${ref.toLocaleString()} 對不起來，可能有品項沒讀到`)
       setNotes([...warn, ...(r.notes ?? [])])
-    } catch (e) {
-      setError((e as Error).message)
-    } finally { setScanning(false) }
+    }
   }
   async function viewReceipt() {
     if (receiptUrl) return window.open(receiptUrl, '_blank')
@@ -300,13 +332,15 @@ function ExpenseForm({ tripId, me, members, canEdit, initial, onDone, onClose }:
         <div className="receipt-bar">
           {canEdit && (
             <label className={`btn ${scanning ? '' : 'primary'} receipt-btn`}>
-              {scanning ? '辨識中…' : receiptPath ? '📷 重拍收據' : '📷 拍收據自動填'}
+              {scanning ? (out ? '存照片中…' : '辨識中…') : out ? '📷 拍收據（先存照片）' : receiptPath ? '📷 重拍收據' : '📷 拍收據自動填'}
               <input type="file" accept="image/*" capture="environment" hidden disabled={scanning}
                 onChange={(e) => { scanReceipt(e.target.files?.[0]); e.target.value = '' }} />
             </label>
           )}
           {receiptPath && <button type="button" className="btn" onClick={viewReceipt}>🧾 看收據</button>}
+          {canEdit && receiptPath && !receipt && !out && !scanning && <button type="button" className="btn" onClick={rescan}>🔁 補辨識收據</button>}
         </div>
+        {canEdit && out && <QuotaOut feature="receipt" compact />}
         {notes.map((n, i) => <p key={i} className="small warn-text">⚠️ {n}</p>)}
         <div className="chips cur-toggle">
           {(['JPY', 'TWD'] as Cur[]).map((c) => (
